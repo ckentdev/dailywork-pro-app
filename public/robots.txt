@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /reset-password
+Disallow: /invitations/
+Disallow: /share/
+Disallow: /onboarding
+
+Sitemap: https://dailywork.pro/sitemap.xml

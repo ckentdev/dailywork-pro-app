@@ -1,0 +1,32 @@
+# Dailywork
+
+> Dailywork is web software at https://dailywork.pro for teams that deliver client work. It keeps projects, tasks, time, files, proposals, contracts, quotations, and invoices in one workspace.
+
+## Facts
+
+- Name: Dailywork
+- Site: https://dailywork.pro/
+- Category: business software for client delivery and billing
+- Projects hold tasks, subtasks, requirements, issues, QA, files, docs, time, and billing
+- Quotations are calculated from cost, overhead, risk, and margin. The same inputs produce the same price
+- Client visibility is controlled. Internal notes and private billing files stay with the team
+- A person creates an organization, then invites the team and adds a client project
+
+## Pages
+
+- [Home](https://dailywork.pro/): what Dailywork is, who it is for, and how the work is organized
+- [Create an organization](https://dailywork.pro/register): start a workspace
+- [Sign in](https://dailywork.pro/login): open an existing workspace
+- [Privacy Policy](https://dailywork.pro/privacy): what Dailywork stores, the sign-in cookie, and who can see workspace records
+- [Terms of Service](https://dailywork.pro/terms): the rules for using the workspace
+
+## Topic sections
+
+- [What Dailywork is](https://dailywork.pro/#definition)
+- [Projects and tasks](https://dailywork.pro/#projects-and-tasks)
+- [Time](https://dailywork.pro/#time)
+- [Clients](https://dailywork.pro/#clients)
+- [Proposals, contracts, quotations, and invoices](https://dailywork.pro/#billing)
+- [Quotation calculator](https://dailywork.pro/#quote)
+- [Questions](https://dailywork.pro/#questions)
+- [Share this page](https://dailywork.pro/#share)
