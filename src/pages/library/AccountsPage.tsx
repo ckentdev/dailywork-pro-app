@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
-import { Field, Input, Textarea } from '@/components/ui/form'
+import { Field, Input, SearchInput, Textarea } from '@/components/ui/form'
 import { Page, PageHeader, Table, Td, Th, Toolbar, Tr } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
 import type { Resource } from '@/lib/types'
@@ -163,7 +163,9 @@ function VaultPage({ kind }: { kind: VaultKind }) {
             ) : undefined
           }
         />
-        <Toolbar search={search} onSearch={setSearch} placeholder={`Search ${copy.title}`} />
+        <Toolbar>
+          <SearchInput value={search} onChange={setSearch} placeholder={`Search ${copy.title}`} className="w-64" />
+        </Toolbar>
         <Card>
           {accounts.isError ? (
             <ErrorState error={accounts.error} onRetry={() => void accounts.refetch()} />

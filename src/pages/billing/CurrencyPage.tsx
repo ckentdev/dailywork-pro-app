@@ -251,7 +251,7 @@ export function CurrencyPage() {
               <div className="mt-4 border-t border-border pt-4" aria-live="polite">
                 {latest.error ? <ErrorState error={latest.error} onRetry={() => void latest.refetch()} /> : latest.isLoading || !latest.data ? (
                   <p className="text-sm text-text-muted">Loading the latest rate…</p>
-                ) : converted == null ? (
+                ) : rate == null || converted == null ? (
                   <p className="text-sm text-text-muted">No rate is published for {from} to {to}.</p>
                 ) : (
                   <>
@@ -475,7 +475,8 @@ function RateChart({ to, series, up, hover, onHover, alert }: {
   })
   const labels = [0, 0.5, 1].map((fraction) => {
     const index = Math.round((values.length - 1) * fraction)
-    return { x: xAt(index), anchor: fraction === 0 ? 'start' : fraction === 1 ? 'end' : 'middle', text: formatDate(series[index]?.date) }
+    const anchor = fraction === 0 ? 'start' : fraction === 1 ? 'end' : 'middle'
+    return { x: xAt(index), anchor, text: formatDate(series[index]?.date) } as const
   })
   const alertY = alert != null && alert > low && alert < high ? yAt(alert) : null
   const active = hover == null ? null : series[hover]

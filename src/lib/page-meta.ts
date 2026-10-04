@@ -22,9 +22,9 @@ function meta(attribute: 'name' | 'property', key: string, content: string) {
 
 function link(rel: string, href: string, hreflang?: string) {
   const selector = hreflang ? `link[rel="${rel}"][hreflang="${hreflang}"]` : `link[rel="${rel}"]:not([hreflang])`
-  let element = document.head.querySelector(selector)
-  if (!(element instanceof HTMLLinkElement)) {
-    element = document.createElement('link')
+  const found = document.head.querySelector(selector)
+  const element = found instanceof HTMLLinkElement ? found : document.createElement('link')
+  if (!(found instanceof HTMLLinkElement)) {
     element.rel = rel
     if (hreflang) element.hreflang = hreflang
     document.head.appendChild(element)
