@@ -8,9 +8,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
-import { Field, Input, Select } from '@/components/ui/form'
+import { Field, Input, SearchInput, Select } from '@/components/ui/form'
+import { Pagination } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
-import type { GithubConnection, GithubRepoOption, RepoCheck, RepoCommit, RepoDeployment, RepoPullRequest, RepositoryRecord, Resource, SecretRef } from '@/lib/types'
+import type { GithubConnection, GithubRepoOption, RepoCommit, RepositoryRecord, Resource, SecretRef } from '@/lib/types'
 import { formatDateTime } from '@/lib/utils'
 import { useProject } from './ProjectLayout'
 
@@ -61,7 +62,7 @@ export function ProjectRepository() {
             <p className="font-medium">GitHub</p>
             <p className="text-sm text-slate-500">
               {github.data?.connected
-                ? `Connected to ${github.data.account}. Choose a repository to watch commits, deployments, and workflow runs.`
+                ? `Connected to ${github.data.account}. Choose a repository to watch commits.`
                 : github.data?.install_url
                   ? 'Connect GitHub, then choose a repository.'
                   : 'Optional. Link a repository manually for signed webhooks.'}
@@ -92,7 +93,7 @@ export function ProjectRepository() {
           <EmptyState icon={GitBranch} title="No repository linked" hint="Connect GitHub, or add a repository so signed webhooks can attach commits to tasks." />
         </Card>
       ) : (
-        data.map((repository) => <RepositoryCard key={repository.id} repository={repository} projectId={project.id} canManage={canManage} />)
+        data.map((repository) => <RepositoryCard key={repository.id} repository={repository} canManage={canManage} />)
       )}
       {creating && <RepositoryDialog projectId={project.id} onClose={() => setCreating(false)} />}
       {picking && <GithubPicker projectId={project.id} onClose={() => setPicking(false)} />}
@@ -100,8 +101,13 @@ export function ProjectRepository() {
   )
 }
 
-function RepositoryCard({ repository, projectId, canManage }: { repository: RepositoryRecord; projectId: number; canManage: boolean }) {
+const COMMIT_PAGE_SIZE = 10
+
+function RepositoryCard({ repository, canManage }: { repository: RepositoryRecord; canManage: boolean }) {
   const queryClient = useQueryClient()
+  const [query, setQuery] = useState('')
+  const [author, setAuthor] = useState('')
+  const [page, setPage] = useState(1)
   const detail = useQuery({
     queryKey: ['repository', repository.id],
     queryFn: () => api.get<Resource<RepositoryRecord>>(`/repositories/${repository.id}`).then((r) => r.data),
@@ -110,41 +116,40 @@ function RepositoryCard({ repository, projectId, canManage }: { repository: Repo
     queryKey: ['repository', repository.id, 'commits'],
     queryFn: () => api.get<Resource<RepoCommit[]>>(`/repositories/${repository.id}/commits`).then((r) => r.data),
   })
-  const pulls = useQuery({
-    queryKey: ['repository', repository.id, 'pulls'],
-    queryFn: () => api.get<Resource<RepoPullRequest[]>>(`/repositories/${repository.id}/pull-requests`).then((r) => r.data),
-  })
-  const deployments = useQuery({
-    queryKey: ['repository', repository.id, 'deployments'],
-    queryFn: () => api.get<Resource<RepoDeployment[]>>(`/repositories/${repository.id}/deployments`).then((r) => r.data),
-    enabled: repository.provider === 'github',
-  })
-  const checks = useQuery({
-    queryKey: ['repository', repository.id, 'checks'],
-    queryFn: () => api.get<Resource<RepoCheck[]>>(`/repositories/${repository.id}/checks`).then((r) => r.data),
-    enabled: repository.provider === 'github',
-  })
   const refresh = useMutation({
     mutationFn: () => api.post(`/repositories/${repository.id}/sync`),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['repository', repository.id] })
-      void queryClient.invalidateQueries({ queryKey: ['github', 'checks', projectId] })
       toast.success('Repository refreshed')
     },
     onError: (error) => toast.error(errorMessage(error)),
   })
   const webhook = detail.data?.webhook_path
+  const rows = commits.data ?? []
+  const authors = [...new Set(rows.map((commit) => commit.author_name).filter((name): name is string => Boolean(name)))].sort()
+  const needle = query.trim().toLowerCase()
+  const filtered = rows.filter((commit) => {
+    if (author && commit.author_name !== author) return false
+    if (!needle) return true
+    const haystack = [commit.message, commit.author_name, commit.sha, ...commit.tasks.map((task) => task.key)].filter(Boolean).join(' ').toLowerCase()
+    return haystack.includes(needle)
+  })
+  const lastPage = Math.max(1, Math.ceil(filtered.length / COMMIT_PAGE_SIZE))
+  const currentPage = Math.min(page, lastPage)
+  if (currentPage !== page) setPage(currentPage)
+  const pageStart = (currentPage - 1) * COMMIT_PAGE_SIZE
+  const pageRows = filtered.slice(pageStart, pageStart + COMMIT_PAGE_SIZE)
 
   return (
     <Card>
       <CardHeader
         title={
           repository.html_url ? (
-            <a href={repository.html_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono">
+            <a href={repository.html_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1">
               {repository.full_name} <ExternalLink className="size-3.5" />
             </a>
           ) : (
-            <span className="font-mono">{repository.full_name}</span>
+            repository.full_name
           )
         }
         meta={`${repository.provider} · ${repository.default_branch}`}
@@ -161,113 +166,76 @@ function RepositoryCard({ repository, projectId, canManage }: { repository: Repo
       />
       <CardBody className="space-y-4">
         {webhook && (
-          <p className="text-xs text-slate-500">
-            Webhook <span className="font-mono text-slate-700 dark:text-slate-300">{webhook}</span>. Sign the raw body with HMAC-SHA256 and send it as <span className="font-mono">X-Dailywork-Signature: sha256=…</span>. The secret is the value of {detail.data?.webhook_secret?.key_path ?? 'the referenced variable'}, which is never stored here.
+          <p className="text-sm text-text-muted">
+            Webhook <span className="font-mono text-text">{webhook}</span>. Sign the raw body with HMAC-SHA256 and send it as <span className="font-mono">X-Dailywork-Signature: sha256=…</span>. The secret is the value of {detail.data?.webhook_secret?.key_path ?? 'the referenced variable'}, which is never stored here.
           </p>
         )}
-        <div className="grid gap-4 md:grid-cols-2">
-          <section>
-            <h3 className="mb-1 text-xs font-medium text-slate-500">Commits</h3>
-            {(commits.data ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">None yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {(commits.data ?? []).map((commit) => (
-                  <li key={commit.id}>
-                    <p className="font-mono text-xs">
-                      {commit.url ? (
-                        <a href={commit.url} target="_blank" rel="noreferrer" className="underline">
-                          {commit.sha.slice(0, 7)}
-                        </a>
-                      ) : (
-                        commit.sha.slice(0, 7)
-                      )}{' '}
-                      <span className="font-sans text-slate-700 dark:text-slate-300">{commit.message}</span>
-                    </p>
-                    <p className="text-xs text-slate-500">
-                      {commit.author_name} · {formatDateTime(commit.committed_at)}{' '}
-                      {commit.tasks.map((task) => (
-                        <Link key={task.id} to={`/tasks/${task.id}`} className="ml-1 underline">
-                          {task.key}
-                        </Link>
-                      ))}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          <section>
-            <h3 className="mb-1 text-xs font-medium text-slate-500">Pull requests</h3>
-            {(pulls.data ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500">None yet.</p>
-            ) : (
-              <ul className="space-y-2">
-                {(pulls.data ?? []).map((pull) => (
-                  <li key={pull.id} className="text-sm">
-                    <Badge tone={pull.state === 'merged' ? 'success' : pull.state === 'closed' ? 'neutral' : 'info'}>{pull.state}</Badge>
-                    <span className="ml-2">
-                      #{pull.number} {pull.title}
-                    </span>
-                    {pull.tasks.map((task) => (
-                      <Link key={task.id} to={`/tasks/${task.id}`} className="ml-1 text-xs underline">
-                        {task.key}
-                      </Link>
-                    ))}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-          {repository.provider === 'github' && (
-            <section>
-              <h3 className="mb-1 text-xs font-medium text-slate-500">Deployments</h3>
-              {(deployments.data ?? []).length === 0 ? (
-                <p className="text-sm text-slate-500">None from GitHub yet.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {(deployments.data ?? []).map((deployment) => (
-                    <li key={deployment.id} className="text-sm">
-                      <Badge tone={deployment.status === 'success' ? 'success' : deployment.status === 'failure' || deployment.status === 'error' ? 'danger' : 'info'}>{deployment.status}</Badge>
-                      <span className="ml-2">{deployment.environment}</span>
-                      <span className="ml-2 font-mono text-xs text-slate-500">{deployment.sha.slice(0, 7)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
-          {repository.provider === 'github' && (
-            <section>
-              <h3 className="mb-1 flex items-center gap-2 text-xs font-medium text-slate-500">
-                Repository tests
-                <Link to={`/projects/${projectId}/qa`} className="underline">
-                  Quality
-                </Link>
-              </h3>
-              {(checks.data ?? []).length === 0 ? (
-                <p className="text-sm text-slate-500">No workflow runs yet. Manual suites stay in Quality.</p>
-              ) : (
-                <ul className="space-y-2">
-                  {(checks.data ?? []).map((check) => (
-                    <li key={check.id} className="text-sm">
-                      <Badge tone={check.conclusion === 'success' ? 'success' : check.conclusion === 'failure' ? 'danger' : 'info'}>{check.conclusion ?? check.status}</Badge>
-                      {check.url ? (
-                        <a href={check.url} target="_blank" rel="noreferrer" className="ml-2 underline">
-                          {check.name}
-                        </a>
-                      ) : (
-                        <span className="ml-2">{check.name}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          )}
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput value={query} onChange={(value) => { setQuery(value); setPage(1) }} placeholder="Search commits" className="w-full sm:w-72" />
+          <Select value={author} onChange={(event) => { setAuthor(event.target.value); setPage(1) }} aria-label="Filter by author" className="w-full sm:w-52">
+            <option value="">All authors</option>
+            {authors.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </Select>
         </div>
+        {commits.isLoading ? (
+          <SkeletonRows rows={4} />
+        ) : rows.length === 0 ? (
+          <p className="text-sm text-text-muted">No commits yet.</p>
+        ) : filtered.length === 0 ? (
+          <p className="text-sm text-text-muted">No commits match.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {pageRows.map((commit) => (
+              <CommitRow key={commit.id} commit={commit} />
+            ))}
+          </ul>
+        )}
+        <Pagination
+          meta={{
+            current_page: currentPage,
+            last_page: lastPage,
+            total: filtered.length,
+            from: filtered.length === 0 ? null : pageStart + 1,
+            to: filtered.length === 0 ? null : Math.min(pageStart + COMMIT_PAGE_SIZE, filtered.length),
+          }}
+          onPage={setPage}
+        />
       </CardBody>
     </Card>
+  )
+}
+
+function CommitRow({ commit }: { commit: RepoCommit }) {
+  const normalized = commit.message.replace(/\r\n/g, '\n').trim()
+  const [subject, ...rest] = normalized.split('\n')
+  const body = rest.join('\n').trim()
+
+  return (
+    <li className="py-3">
+      <div className="flex min-w-0 items-start gap-3">
+        {commit.url ? (
+          <a href={commit.url} target="_blank" rel="noreferrer" className="mt-0.5 shrink-0 font-mono text-sm text-primary underline">
+            {commit.sha.slice(0, 7)}
+          </a>
+        ) : (
+          <span className="mt-0.5 shrink-0 font-mono text-sm text-text-muted">{commit.sha.slice(0, 7)}</span>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-snug font-medium">{subject}</p>
+          {body && <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-text-muted">{body}</p>}
+          <p className="mt-1 text-sm text-text-muted">
+            {commit.author_name ?? 'Unknown author'} · {formatDateTime(commit.committed_at)}
+            {commit.tasks.map((task) => (
+              <Link key={task.id} to={`/tasks/${task.id}`} className="ml-2 text-primary underline">
+                {task.key}
+              </Link>
+            ))}
+          </p>
+        </div>
+      </div>
+    </li>
   )
 }
 
@@ -298,7 +266,7 @@ function GithubPicker({ projectId, onClose }: { projectId: number; onClose: () =
       open
       onOpenChange={(open) => !open && onClose()}
       title="Link a GitHub repository"
-      description="Choose a repository from the connected GitHub account. Dailywork reads commits, deployments, and workflow runs."
+      description="Choose a repository from the connected GitHub account. Dailywork reads its commits."
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
