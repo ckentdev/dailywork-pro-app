@@ -37,11 +37,11 @@ export function HealthStrip({ project }: { project: Project }) {
 export function ProjectTable({ projects, showClient = true }: { projects: Project[]; showClient?: boolean }) {
   const navigate = useNavigate()
   return (
-    <Table>
+    <Table className="table-fixed">
       <thead>
         <tr>
-          <Th>Project</Th>
-          {showClient && <Th className="hidden md:table-cell">Client</Th>}
+          <Th className="w-[34%] min-w-72">Project</Th>
+          {showClient && <Th className="hidden w-[18%] md:table-cell">Client</Th>}
           <Th className="w-28">Status</Th>
           <Th className="hidden w-32 lg:table-cell">Phase</Th>
           <Th className="hidden w-36 sm:table-cell">Progress</Th>
@@ -56,14 +56,14 @@ export function ProjectTable({ projects, showClient = true }: { projects: Projec
           const overdue = project.due_date && project.status !== 'completed' && new Date(`${project.due_date}T23:59:59`) < new Date()
           return (
             <Tr key={project.id} onClick={() => navigate(`/projects/${project.id}`)}>
-              <Td className="max-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="mono-id w-12 shrink-0 text-xs text-slate-500">{project.code}</span>
-                  <span className="truncate font-medium">{project.name}</span>
+              <Td className="w-[34%] min-w-72">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="mono-id w-14 shrink-0 text-xs text-slate-500">{project.code}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium" title={project.name}>{project.name}</span>
                   {project.awaiting_client_since && <span className="shrink-0 rounded-sm bg-amber-50 px-1 text-[11px] text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Waiting on client</span>}
                 </div>
               </Td>
-              {showClient && <Td className="hidden truncate text-slate-600 md:table-cell dark:text-slate-400">{project.client?.name ?? '—'}</Td>}
+              {showClient && <Td className="hidden truncate text-slate-600 md:table-cell dark:text-slate-400" title={project.client?.name ?? undefined}>{project.client?.name ?? '—'}</Td>}
               <Td>
                 <ProjectStatusBadge status={project.status} />
               </Td>
