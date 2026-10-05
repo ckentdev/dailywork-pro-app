@@ -64,7 +64,7 @@ export function RegisterPage() {
         <OAuthButtons />
         <div className="grid grid-cols-2 gap-3">
           <Field label="First name" required error={formState.errors.first_name?.message}>
-            {(id) => <Input id={id} autoComplete="given-name" autoFocus required placeholder="Jordan" {...register('first_name')} />}
+            {(id) => <Input id={id} autoComplete="given-name" required placeholder="Jordan" {...register('first_name')} />}
           </Field>
           <Field label="Last name" required error={formState.errors.last_name?.message}>
             {(id) => <Input id={id} autoComplete="family-name" required placeholder="Lee" {...register('last_name')} />}
@@ -85,7 +85,7 @@ export function RegisterPage() {
         <p className="text-sm text-text-muted">
           By creating an organization, you agree to the <Link to="/terms" className="font-medium text-text hover:underline">Terms of Service</Link> and <Link to="/privacy" className="font-medium text-text hover:underline">Privacy Policy</Link>.
         </p>
-        <Button type="submit" variant="primary" className="w-full justify-center" loading={formState.isSubmitting}>
+        <Button type="submit" variant="primary" className="w-full justify-center" loading={formState.isSubmitting} autoFocus>
           Create organization
         </Button>
       </form>

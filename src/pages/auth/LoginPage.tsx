@@ -69,7 +69,7 @@ export function LoginPage() {
         {params.get('reset') && <InlineAlert tone="info">Your password was reset. Sign in with the new password.</InlineAlert>}
         <OAuthButtons redirect={redirect === '/' ? undefined : redirect} />
         <Field label="Email" required error={formState.errors.email?.message}>
-          {(id) => <Input id={id} type="email" autoComplete="email" autoFocus required placeholder="you@company.com" {...register('email')} />}
+          {(id) => <Input id={id} type="email" autoComplete="email" required placeholder="you@company.com" {...register('email')} />}
         </Field>
         <Field label="Password" required error={formState.errors.password?.message}>
           {(id) => <Input id={id} type="password" autoComplete="current-password" required placeholder="Your password" {...register('password')} />}
@@ -83,7 +83,7 @@ export function LoginPage() {
             Forgot password?
           </Link>
         </div>
-        <Button type="submit" variant="primary" className="w-full justify-center" loading={formState.isSubmitting}>
+        <Button type="submit" variant="primary" className="w-full justify-center" loading={formState.isSubmitting} autoFocus>
           Sign in
         </Button>
       </form>

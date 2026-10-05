@@ -1,6 +1,6 @@
-import { AlertTriangle, Loader2, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Loader2, SearchX, ShieldOff, WifiOff, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { errorMessage } from '@/lib/api'
+import { errorCopy, type ErrorTone } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
 export function Spinner({ className }: { className?: string }) {
@@ -48,12 +48,23 @@ export function EmptyState({
   )
 }
 
+const errorIcons: Record<ErrorTone, LucideIcon> = {
+  missing: SearchX,
+  denied: ShieldOff,
+  offline: WifiOff,
+  failed: AlertTriangle,
+}
+
 export function ErrorState({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
+  const copy = errorCopy(error ?? new Error(''))
+  const Icon = errorIcons[copy.tone]
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-12 text-center', className)}>
-      <AlertTriangle className="mb-3 size-6 text-danger" aria-hidden />
-      <p className="text-headline-md">Couldn't load this</p>
-      <p className="mt-1 text-body-sm text-text-muted">{errorMessage(error)}</p>
+      <div className={cn('mb-3 flex size-11 items-center justify-center rounded-full', copy.tone === 'failed' ? 'bg-red-50 text-danger dark:bg-red-950/40' : 'bg-surface-hover text-text-muted dark:bg-slate-800')}>
+        <Icon className="size-5" aria-hidden />
+      </div>
+      <p className="text-headline-md text-text dark:text-slate-100">{copy.title}</p>
+      <p className="mt-1 max-w-md text-body-sm text-text-muted">{copy.message}</p>
       {onRetry && (
         <button type="button" onClick={onRetry} className="mt-4 inline-flex h-control items-center rounded-md border border-border px-4 text-label-md text-text transition-colors hover:bg-surface-hover">
           Try again

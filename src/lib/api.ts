@@ -195,13 +195,101 @@ async function sendRaw<T>(method: string, path: string, body: Blob, signal?: Abo
   return data as T
 }
 
+const MODEL_LABELS: Record<string, string> = {
+  AiAgent: 'agent',
+  AiConversation: 'conversation',
+  AutomationRule: 'automation',
+  CalendarEvent: 'event',
+  ClientContact: 'contact',
+  DocumentTemplate: 'template',
+  FileRecord: 'file',
+  InvoiceTemplate: 'template',
+  KbArticle: 'article',
+  MaintenancePlan: 'maintenance plan',
+  ProjectModule: 'module',
+  ShareLink: 'share link',
+  SupportTicket: 'ticket',
+  TestCase: 'test',
+  TestRun: 'test run',
+  TestSuite: 'test suite',
+  TimeEntry: 'time entry',
+  VaultAccount: 'saved account',
+  WikiPage: 'page',
+}
+
+export type ErrorTone = 'missing' | 'denied' | 'offline' | 'failed'
+
+/** Plain-language title, message, and tone for an API or network failure. */
+export function errorCopy(error: unknown): { title: string; message: string; tone: ErrorTone } {
+  const status = error instanceof ApiError ? error.status : undefined
+  const raw = rawErrorText(error)
+  const tone = errorTone(status, raw)
+  return { title: errorTitle(tone), message: humanizeMessage(raw, status), tone }
+}
+
 export function errorMessage(error: unknown): string {
-  if (error instanceof ApiError) {
-    const first = Object.values(error.errors)[0]?.[0]
-    return first ?? error.message
-  }
+  return errorCopy(error).message
+}
+
+function rawErrorText(error: unknown): string {
+  if (error instanceof ApiError) return Object.values(error.errors)[0]?.[0] ?? error.message
   if (error instanceof Error) return error.message
-  return 'Something went wrong'
+  return ''
+}
+
+function errorTone(status: number | undefined, message: string): ErrorTone {
+  if (/no query results for model/i.test(message) || status === 404) return 'missing'
+  if (status === 401 || status === 403 || status === 419 || /^unauthenticated\.?$/i.test(message) || /^this action is unauthorized\.?$/i.test(message)) return 'denied'
+  if (/failed to fetch|networkerror|load failed|network request failed|connection refused/i.test(message)) return 'offline'
+  return 'failed'
+}
+
+function errorTitle(tone: ErrorTone): string {
+  if (tone === 'missing') return "We couldn't find this"
+  if (tone === 'denied') return "You can't open this"
+  if (tone === 'offline') return "Couldn't reach the server"
+  return "Couldn't load this"
+}
+
+function humanizeMessage(message: string, status?: number): string {
+  const trimmed = message.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
+  const model = trimmed.match(/No query results for model \[([^\]]+)\]/i)
+  if (model) {
+    const label = modelLabel(model[1])
+    return `This ${label} isn't available. It may have been removed, or you don't have access to it.`
+  }
+  if (/^unauthenticated\.?$/i.test(trimmed) || (status === 401 && isStockMessage(trimmed))) return 'Your session ended. Sign in again to continue.'
+  if (/^this action is unauthorized\.?$/i.test(trimmed) || (status === 403 && isStockMessage(trimmed))) return "You don't have permission to do that."
+  if (/^csrf token mismatch\.?$/i.test(trimmed) || status === 419) return 'This page expired. Refresh it and try again.'
+  if (/^too many attempts\.?$/i.test(trimmed) || (status === 429 && isStockMessage(trimmed))) return 'Too many attempts. Wait a moment and try again.'
+  if (/^the given data was invalid\.?$/i.test(trimmed)) return 'Check the form and try again.'
+  if (/failed to fetch|networkerror|load failed|network request failed|connection refused/i.test(trimmed)) return "We couldn't reach the server. Check your connection and try again."
+  if (!trimmed || isStockMessage(trimmed) || isTechnical(trimmed)) return fallbackMessage(status)
+  return trimmed
+}
+
+function modelLabel(className: string): string {
+  const base = className.split(/\\+/).pop() || 'item'
+  return MODEL_LABELS[base] ?? base.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+}
+
+function isStockMessage(message: string): boolean {
+  return /^(server error|internal server error|not found|forbidden|unauthorized|unauthenticated|request failed|error|bad request|method not allowed|too many requests)\.?$/i.test(message)
+}
+
+function isTechnical(message: string): boolean {
+  return /sqlstate|app\\|illuminate\\|symfony\\|vendor[\\/]|stack trace|\.php\b|undefined (method|property|variable|index|array)|syntax error|allowed memory|curl error|connection refused|target class \[|pdoexception|errorexception|call to a member function|trying to get property|maximum execution time|<!doctype|<html/i.test(message)
+}
+
+function fallbackMessage(status?: number): string {
+  if (status === 401) return 'Your session ended. Sign in again to continue.'
+  if (status === 403) return "You don't have permission to do that."
+  if (status === 404) return "We couldn't find that. It may have been removed, or the link is out of date."
+  if (status === 419) return 'This page expired. Refresh it and try again.'
+  if (status === 422) return 'Check the form and try again.'
+  if (status === 429) return 'Too many attempts. Wait a moment and try again.'
+  if (status !== undefined && status >= 500) return 'Something went wrong on our side. Try again in a moment.'
+  return 'Something went wrong. Please try again.'
 }
 
 /**
@@ -210,7 +298,7 @@ export function errorMessage(error: unknown): string {
 export function applyFormErrors<T extends FieldValues>(error: unknown, setError: UseFormSetError<T>): boolean {
   if (!(error instanceof ApiError) || !error.isValidation) return false
   for (const [field, messages] of Object.entries(error.errors)) {
-    setError(field.split('.')[0] as Path<T>, { type: 'server', message: messages[0] })
+    setError(field.split('.')[0] as Path<T>, { type: 'server', message: humanizeMessage(messages[0], 422) })
   }
   return true
 }
