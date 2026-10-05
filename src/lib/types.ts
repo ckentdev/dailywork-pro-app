@@ -236,7 +236,7 @@ export interface ProjectDetail {
 export interface ProjectMember {
   id: number
   member: Actor | null
-  organization_role: string | null
+  organization_role: { name: string; is_external: boolean; status: string } | null
   project_role: { id: number; name: string; slug: string } | null
   access_level: AccessLevel
   created_at: string

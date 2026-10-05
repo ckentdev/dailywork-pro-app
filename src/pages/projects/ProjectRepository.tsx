@@ -278,6 +278,7 @@ function GithubPicker({ projectId, onClose }: { projectId: number; onClose: () =
     queryFn: () => api.get<Resource<GithubRepoOption[]>>('/github/repositories').then((r) => r.data),
   })
   const [fullName, setFullName] = useState('')
+  const [query, setQuery] = useState('')
   const save = useMutation({
     mutationFn: () => {
       const repo = options.data?.find((item) => item.full_name === fullName)
@@ -314,18 +315,29 @@ function GithubPicker({ projectId, onClose }: { projectId: number; onClose: () =
       ) : options.data.length === 0 ? (
         <p className="text-sm text-slate-500">GitHub has not shared any repositories yet. Grant access in GitHub, then try again.</p>
       ) : (
-        <Field label="Repository">
-          {(id) => (
-            <Select id={id} value={fullName} onChange={(event) => setFullName(event.target.value)}>
-              <option value="">Choose a repository…</option>
-              {options.data.map((repo) => (
-                <option key={repo.full_name} value={repo.full_name}>
-                  {repo.full_name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+        <div className="space-y-3">
+          <Field label="Search">
+            {(id) => <Input id={id} value={query} onChange={(event) => setQuery(event.target.value)} placeholder="owner/repository" autoFocus />}
+          </Field>
+          <Field label="Repository">
+            {(id) => {
+              const needle = query.trim().toLowerCase()
+              const repos = options.data.filter((repo) => !needle || repo.full_name.toLowerCase().includes(needle))
+              return repos.length === 0 ? (
+                <p id={id} className="text-sm text-slate-500">No repositories match.</p>
+              ) : (
+                <Select id={id} value={fullName} onChange={(event) => setFullName(event.target.value)}>
+                  <option value="">Choose a repository…</option>
+                  {repos.map((repo) => (
+                    <option key={repo.full_name} value={repo.full_name}>
+                      {repo.full_name}
+                    </option>
+                  ))}
+                </Select>
+              )
+            }}
+          </Field>
+        </div>
       )}
     </Dialog>
   )

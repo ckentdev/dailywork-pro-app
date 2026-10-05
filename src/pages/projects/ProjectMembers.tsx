@@ -96,7 +96,12 @@ export function ProjectMembers() {
                       ) : (
                         <ActorName actor={member.member} size="sm" fallback="Removed user" />
                       )}
-                      {member.organization_role && <span className="hidden text-xs text-slate-500 sm:inline">{member.organization_role}</span>}
+                      {member.organization_role && (
+                        <span className="hidden text-xs text-slate-500 sm:inline">
+                          {member.organization_role.name}
+                          {member.organization_role.status !== 'active' && ` · ${member.organization_role.status}`}
+                        </span>
+                      )}
                     </div>
                   </Td>
                   <Td>
