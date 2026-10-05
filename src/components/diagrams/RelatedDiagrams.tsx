@@ -18,7 +18,7 @@ export function RelatedDiagrams({ type, id }: { type: string; id: number }) {
       <ul className="space-y-1 text-sm">
         {rows.map((diagram) => (
           <li key={diagram.id}>
-            <Link to={`/diagrams/${diagram.id}`} className="hover:underline">{diagram.name}</Link>
+            <Link to={`/diagrams/drawio/${diagram.id}`} className="hover:underline">{diagram.name}</Link>
             <span className="ml-2 text-xs text-slate-500">{diagram.type.replace('_', ' ')}</span>
           </li>
         ))}

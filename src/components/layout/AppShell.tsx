@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useSession } from '@/auth/AuthProvider'
@@ -24,6 +25,8 @@ export function AppShell() {
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const [navOpen, setNavOpen] = useState(false)
+  const [headerHidden, setHeaderHidden] = useState(false)
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 900px)').matches)
   const [navPath, setNavPath] = useState(pathname)
   const menuOpen = navOpen && navPath === pathname
   const [searchParams, setSearchParams] = useSearchParams()
@@ -68,6 +71,16 @@ export function AppShell() {
   useEffect(() => {
     timerRef.current = timer
   })
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 900px)')
+    const sync = () => {
+      setDesktop(media.matches)
+      if (!media.matches) setHeaderHidden(false)
+    }
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -119,13 +132,26 @@ export function AppShell() {
           <ContextNav open={menuOpen} onClose={() => setNavOpen(false)} />
         </NavMenuProvider>
         {menuOpen && <button type="button" className="fixed inset-0 z-10 bg-overlay min-[900px]:hidden" aria-label="Close menu" onClick={() => setNavOpen(false)} />}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <Topbar
-            onMenu={() => {
-              setNavPath(pathname)
-              setNavOpen(true)
-            }}
-          />
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          {desktop && headerHidden ? (
+            <button
+              type="button"
+              aria-label="Show header"
+              title="Show header"
+              onClick={() => setHeaderHidden(false)}
+              className="absolute top-0 left-1/2 z-30 flex h-5 w-10 -translate-x-1/2 items-center justify-center rounded-b-md border border-t-0 border-border bg-surface text-text-muted shadow-md hover:text-text"
+            >
+              <ChevronDown className="size-4" aria-hidden />
+            </button>
+          ) : (
+            <Topbar
+              onHide={() => setHeaderHidden(true)}
+              onMenu={() => {
+                setNavPath(pathname)
+                setNavOpen(true)
+              }}
+            />
+          )}
           <main className="min-h-0 flex-1 overflow-y-auto pb-16 min-[900px]:pb-0">
             <Suspense fallback={<PageLoader />}>
               <Outlet />

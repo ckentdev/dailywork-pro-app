@@ -7,6 +7,15 @@ export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn('size-4 animate-spin text-text-muted', className)} aria-hidden />
 }
 
+export function Saving({ label = 'Saving' }: { label?: string }) {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 text-xs text-text-muted" role="status">
+      <Spinner className="size-3.5" />
+      {label}
+    </span>
+  )
+}
+
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cn('animate-pulse rounded-sm bg-surface-hover dark:bg-slate-800', className)} />
 }

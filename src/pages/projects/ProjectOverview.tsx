@@ -187,17 +187,14 @@ export function ProjectOverview() {
             <p className="px-3 py-4 text-sm text-slate-400">No modules defined.</p>
           ) : (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
-              {detail.modules.map((m) => {
-                const done = m.features.filter((f) => f.status === 'done').length
-                return (
-                  <li key={m.id} className="flex items-center justify-between px-3 py-2 text-sm">
+              {detail.modules.map((m) => (
+                <li key={m.id}>
+                  <Link to={`/projects/${project.id}/tasks?module_id=${m.id}`} className="flex items-center justify-between px-3 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-900/60">
                     <span className="truncate">{m.name}</span>
-                    <span className="text-xs text-slate-500 tabular-nums">
-                      {done}/{m.features.length} features
-                    </span>
-                  </li>
-                )
-              })}
+                    <span className="text-xs text-slate-500 tabular-nums">{m.open_tasks_count ?? 0} open</span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           )}
         </Card>

@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
-import { BookOpen, Bug, Building2, CheckSquare, Clock, CornerDownLeft, DraftingCompass, FileText, Folder, FolderKanban, Library, LifeBuoy, ListChecks, Pause, Play, Plus, Receipt, Rocket, Star, Tag, User } from 'lucide-react'
+import { BookOpen, Bug, Building2, CheckSquare, Clock, CornerDownLeft, DraftingCompass, FileText, Folder, FolderKanban, Library, LifeBuoy, ListChecks, Pause, Play, Plus, Presentation, Receipt, Rocket, Star, Tag, User } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth, useSession } from '@/auth/AuthProvider'
+import { CanvaLogo, DrawioLogo, FigmaLogo, WhiteboardLogo } from '@/components/brand/logos'
 import { Spinner } from '@/components/ui/feedback'
 import { visibleNavigation } from '@/config/navigation'
 import { useDebounce } from '@/hooks/useDebounce'
@@ -13,8 +14,8 @@ import { api } from '@/lib/api'
 import type { SearchResult } from '@/lib/types'
 import { useUi } from './ui-context'
 
-const typeIcon = { task: CheckSquare, requirement: ListChecks, issue: Bug, release: Tag, invoice: Receipt, ticket: LifeBuoy, project: FolderKanban, client: Building2, user: User, document: FileText, wiki: BookOpen, article: Library, diagram: DraftingCompass, file: Folder } as const
-const typeLabel = { task: 'Tasks', requirement: 'Requirements', issue: 'Bugs', release: 'Releases', invoice: 'Invoices', ticket: 'Tickets', project: 'Projects', client: 'Clients', user: 'People', document: 'Documents', wiki: 'Wiki', article: 'Articles', diagram: 'Diagrams', file: 'Files' } as const
+const typeIcon = { task: CheckSquare, requirement: ListChecks, issue: Bug, release: Tag, invoice: Receipt, ticket: LifeBuoy, project: FolderKanban, client: Building2, user: User, document: FileText, wiki: BookOpen, article: Library, diagram: DraftingCompass, presentation: Presentation, file: Folder } as const
+const typeLabel = { task: 'Tasks', requirement: 'Requirements', issue: 'Bugs', release: 'Releases', invoice: 'Invoices', ticket: 'Tickets', project: 'Projects', client: 'Clients', user: 'People', document: 'Documents', wiki: 'Wiki', article: 'Articles', diagram: 'Diagrams', presentation: 'Presentations', file: 'Files' } as const
 
 export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const session = useSession()
@@ -42,7 +43,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
     action()
   }
 
-  const grouped = (['task', 'issue', 'requirement', 'release', 'invoice', 'ticket', 'diagram', 'file', 'document', 'wiki', 'article', 'project', 'client', 'user'] as const)
+  const grouped = (['task', 'issue', 'requirement', 'release', 'invoice', 'ticket', 'diagram', 'presentation', 'file', 'document', 'wiki', 'article', 'project', 'client', 'user'] as const)
     .map((type) => ({ type, items: results.filter((result) => result.type === type) }))
     .filter((group) => group.items.length > 0)
 
@@ -114,10 +115,28 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
                         <Clock className="size-3.5 text-slate-400" />
                         <span className="flex-1">Log time</span>
                       </PaletteItem>
-                      {can('diagrams.edit') && (
-                        <PaletteItem value="create diagram studio" onSelect={() => run(() => navigate('/diagrams?view=all'))}>
-                          <DraftingCompass className="size-3.5 text-slate-400" />
-                          <span className="flex-1">Create diagram</span>
+                      {can('presentations.view') && (
+                        <PaletteItem value="explore with canva presentation studio" onSelect={() => run(() => navigate('/presentations/canva'))}>
+                          <CanvaLogo className="size-3.5" />
+                          <span className="flex-1">Explore with Canva</span>
+                        </PaletteItem>
+                      )}
+                      {can('presentations.view') && (
+                        <PaletteItem value="explore with figma presentation studio" onSelect={() => run(() => navigate('/presentations/figma'))}>
+                          <FigmaLogo className="size-3.5" />
+                          <span className="flex-1">Explore with Figma</span>
+                        </PaletteItem>
+                      )}
+                      {can('diagrams.view') && (
+                        <PaletteItem value="create with draw.io diagram studio" onSelect={() => run(() => navigate('/diagrams/drawio'))}>
+                          <DrawioLogo className="size-3.5" />
+                          <span className="flex-1">Create with Draw.io</span>
+                        </PaletteItem>
+                      )}
+                      {can('diagrams.view') && (
+                        <PaletteItem value="discuss with whiteboard diagram studio" onSelect={() => run(() => navigate('/diagrams/whiteboard'))}>
+                          <WhiteboardLogo className="size-3.5" />
+                          <span className="flex-1">Discuss with Whiteboard</span>
                         </PaletteItem>
                       )}
                       {can('projects.create') && (

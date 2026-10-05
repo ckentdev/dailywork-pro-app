@@ -162,15 +162,13 @@ function TodayCard({ data }: { data: Dashboard }) {
   const [params, setParams] = useSearchParams()
   const card = useRef<HTMLDivElement>(null)
   const requested = params.get('work')
-  const urlTab = TODAY_TABS.find((tab) => tab.key === requested)?.key
-  const fallback = TODAY_TABS.find((tab) => data.today[tab.key].length > 0)?.key ?? 'due_today'
-  const active = urlTab ?? fallback
-  const tasks = data.today[active]
+  const active = TODAY_TABS.find((tab) => tab.key === requested)?.key
+  const tasks = active ? data.today[active] : (data.my_work ?? [])
   const activeLabel = TODAY_TABS.find((tab) => tab.key === active)?.label ?? 'My work'
 
   useEffect(() => {
-    if (urlTab) card.current?.scrollIntoView({ block: 'nearest' })
-  }, [urlTab])
+    if (active) card.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
 
   const select = (value: string) =>
     setParams(
@@ -214,7 +212,7 @@ function TodayCard({ data }: { data: Dashboard }) {
           All my tasks
         </Link>
       </div>
-      <TaskRows tasks={tasks} empty={`No ${activeLabel.toLowerCase()} tasks`} />
+      <TaskRows tasks={tasks} empty={active ? `No ${activeLabel.toLowerCase()} tasks` : 'No tasks assigned to you'} />
     </Card>
     </div>
   )

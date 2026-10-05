@@ -24,6 +24,7 @@ const schema = z.object({
   due_date: z.string(),
   estimate_hours: z.string().refine((value) => value === '' || (!Number.isNaN(Number(value)) && Number(value) >= 0), 'Enter hours, e.g. 1.5'),
   module_id: z.string(),
+  feature_id: z.string(),
   visibility: z.enum(['internal', 'shared']),
   tags: z.array(z.string()),
 })
@@ -41,6 +42,7 @@ function initialValues(defaults?: NewTaskDefaults): FormValues {
     due_date: '',
     estimate_hours: '',
     module_id: defaults?.module_id ? String(defaults.module_id) : '',
+    feature_id: defaults?.feature_id ? String(defaults.feature_id) : '',
     visibility: 'internal',
     tags: [],
   }
@@ -53,7 +55,7 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
   const [createAnother, setCreateAnother] = useState(false)
   const { data: projects = [] } = useProjectOptions(open)
   const form = useForm<FormValues>({ mode: 'onTouched', resolver: zodResolver(schema), defaultValues: initialValues(defaults) })
-  const { register, handleSubmit, control, reset, setError, formState } = form
+  const { register, handleSubmit, control, reset, setError, setValue, formState } = form
 
   useEffect(() => {
     if (open) reset(initialValues(defaults))
@@ -66,9 +68,11 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
   const { data: agents = [] } = useAiAgents()
   const { data: modules = [] } = useQuery({
     queryKey: ['project-modules', projectId],
-    queryFn: () => api.get<Resource<{ id: number; name: string }[]>>(`/projects/${projectId}/modules`).then((r) => r.data),
+    queryFn: () => api.get<Resource<{ id: number; name: string; features?: { id: number; name: string }[] }[]>>(`/projects/${projectId}/modules`).then((r) => r.data),
     enabled: Boolean(projectId) && open,
   })
+  const selectedModule = useWatch({ control, name: 'module_id' })
+  const features = modules.find((module) => String(module.id) === selectedModule)?.features ?? []
 
   const creatable = projects.filter((p) => p.abilities['tasks.create'])
   const memberAgentIds = new Set(members.filter((m) => m.member?.type === 'ai_agent').map((m) => m.member!.id))
@@ -86,6 +90,7 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
         due_date: values.due_date || null,
         estimate_minutes: values.estimate_hours ? Math.round(Number(values.estimate_hours) * 60) : null,
         module_id: values.module_id ? Number(values.module_id) : null,
+        feature_id: values.feature_id ? Number(values.feature_id) : null,
         visibility: values.visibility,
         tags: values.tags,
       }),
@@ -198,11 +203,31 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
         </Field>
         <Field label="Module" optional>
           {(id) => (
-            <Select id={id} {...register('module_id')} disabled={!modules.length}>
+            <Select
+              id={id}
+              {...register('module_id')}
+              disabled={!modules.length}
+              onChange={(event) => {
+                void register('module_id').onChange(event)
+                setValue('feature_id', '')
+              }}
+            >
               <option value="">{modules.length ? 'No module' : 'No modules in this project'}</option>
               {modules.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label="Feature" optional>
+          {(id) => (
+            <Select id={id} {...register('feature_id')} disabled={!selectedModule || features.length === 0}>
+              <option value="">{!selectedModule ? 'Choose a module first' : features.length ? 'No feature' : 'No features in this module'}</option>
+              {features.map((feature) => (
+                <option key={feature.id} value={feature.id}>
+                  {feature.name}
                 </option>
               ))}
             </Select>

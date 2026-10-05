@@ -83,21 +83,22 @@ export function SectionTitle({ children, action }: { children: ReactNode; action
 
 const PAGE_SIZE = 20
 
-export function useClientPage<T>(items: T[]) {
+export function useClientPage<T>(items: T[], pageSize = PAGE_SIZE) {
   const [page, setPage] = useState(1)
-  const last = Math.max(1, Math.ceil(items.length / PAGE_SIZE))
+  const size = Math.max(1, pageSize)
+  const last = Math.max(1, Math.ceil(items.length / size))
   const current = Math.min(page, last)
   if (current !== page) setPage(current)
-  const start = (current - 1) * PAGE_SIZE
+  const start = (current - 1) * size
   return {
-    rows: items.slice(start, start + PAGE_SIZE),
+    rows: items.slice(start, start + size),
     meta: {
       current_page: current,
       last_page: last,
-      per_page: PAGE_SIZE,
+      per_page: size,
       total: items.length,
       from: items.length === 0 ? null : start + 1,
-      to: items.length === 0 ? null : Math.min(start + PAGE_SIZE, items.length),
+      to: items.length === 0 ? null : Math.min(start + size, items.length),
     },
     setPage,
   }

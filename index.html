@@ -159,8 +159,11 @@
         } catch (e) {}
         var dark = theme === "dark" || (theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches)
         document.documentElement.classList.toggle("dark", dark)
+        var path = location.pathname
+        var auth = path === "/login" || path === "/register" || path === "/forgot-password" || path === "/reset-password" || path.indexOf("/invitations/") === 0
+        var workspace = document.documentElement.classList.contains("dw-app") && !auth
         var chrome = document.querySelector('meta[name="theme-color"]')
-        if (chrome) chrome.setAttribute("content", dark ? "#000000" : "#ffffff")
+        if (chrome) chrome.setAttribute("content", dark ? (workspace ? "#111111" : "#050807") : (workspace ? "#ffffff" : "#fafaf9"))
         var apple = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
         if (apple) apple.setAttribute("content", dark ? "black" : "default")
       })()
@@ -439,7 +442,7 @@
             document.documentElement.classList.toggle("dark", next === "dark")
             try { localStorage.setItem("dailywork.theme", next) } catch (e) {}
             var chrome = document.querySelector('meta[name="theme-color"]')
-            if (chrome) chrome.setAttribute("content", next === "dark" ? "#000000" : "#ffffff")
+            if (chrome) chrome.setAttribute("content", next === "dark" ? "#050807" : "#fafaf9")
             var apple = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')
             if (apple) apple.setAttribute("content", next === "dark" ? "black" : "default")
             toast((next === "dark" ? "Dark" : "Light") + " theme")

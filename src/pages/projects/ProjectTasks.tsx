@@ -25,7 +25,7 @@ export function ProjectTasks() {
         modules={detail.modules}
         actions={
           canCreate && (
-            <Button variant="primary" size="sm" onClick={() => openNewTask({ project_id: project.id })}>
+            <Button variant="primary" size="sm" onClick={() => openNewTask({ project_id: project.id, module_id: filterState.filters.module_id ? Number(filterState.filters.module_id) : undefined })}>
               <Plus /> New task
             </Button>
           )

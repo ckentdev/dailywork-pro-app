@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from 'react'
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate, useParams } from 'react-router-dom'
 import { RequireAuth, RequireGuest } from '@/auth/guards'
 import { AppShell } from '@/components/layout/AppShell'
 import { AcceptInvitationPage } from '@/pages/auth/AcceptInvitationPage'
@@ -10,6 +10,12 @@ import { RegisterPage } from '@/pages/auth/RegisterPage'
 import { PrivacyPage, TermsPage } from '@/pages/legal/LegalPages'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { SharedDiagramPage } from '@/pages/diagrams/SharedDiagramPage'
+import { SharedPresentationPage } from '@/pages/presentations/SharedPresentationPage'
+
+function LegacyDiagramRedirect() {
+  const { diagramId } = useParams()
+  return <Navigate to={`/diagrams/drawio/${diagramId}`} replace />
+}
 
 /** Code-split a named page export. */
 function page<K extends string>(loader: () => Promise<Record<K, ComponentType>>, name: K) {
@@ -31,6 +37,7 @@ export const router = createBrowserRouter([
   { path: '/terms', element: <TermsPage /> },
   { path: '/invitations/:token', element: <AcceptInvitationPage /> },
   { path: '/share/d/:token', element: <SharedDiagramPage /> },
+  { path: '/share/p/:token', element: <SharedPresentationPage /> },
   {
     element: <RequireAuth />,
     children: [
@@ -58,7 +65,14 @@ export const router = createBrowserRouter([
               { path: 'requirements', element: page(() => import('@/pages/requirements/RequirementsPage'), 'ProjectRequirements') },
               { path: 'issues', element: page(() => import('@/pages/issues/IssuesPage'), 'ProjectIssues') },
               { path: 'qa', element: page(() => import('@/pages/qa/QaPage'), 'ProjectQa') },
-              { path: 'diagrams', element: page(() => import('@/pages/diagrams/DiagramsPage'), 'ProjectDiagrams') },
+              { path: 'diagrams', element: <Navigate to="drawio" replace /> },
+              { path: 'diagrams/drawio/:diagramId', element: page(() => import('@/pages/diagrams/DrawioStudioPage'), 'DrawioStudioPage') },
+              { path: 'diagrams/drawio', element: page(() => import('@/pages/diagrams/DrawioStudioPage'), 'DrawioStudioPage') },
+              { path: 'diagrams/whiteboard/:diagramId', element: page(() => import('@/pages/diagrams/WhiteboardStudioPage'), 'WhiteboardStudioPage') },
+              { path: 'diagrams/whiteboard', element: page(() => import('@/pages/diagrams/WhiteboardStudioPage'), 'WhiteboardStudioPage') },
+              { path: 'presentations', element: <Navigate to="canva" replace /> },
+              { path: 'presentations/canva', element: page(() => import('@/pages/presentations/CanvaStudioPage'), 'CanvaStudioPage') },
+              { path: 'presentations/figma', element: page(() => import('@/pages/presentations/FigmaStudioPage'), 'FigmaStudioPage') },
               { path: 'files', element: page(() => import('@/pages/files/FileManagerPage'), 'ProjectFiles') },
               { path: 'docs', element: page(() => import('@/pages/knowledge/KnowledgePage'), 'ProjectDocs') },
               { path: 'calendar', element: page(() => import('@/pages/calendar/CalendarPage'), 'ProjectCalendar') },
@@ -85,8 +99,18 @@ export const router = createBrowserRouter([
           { path: 'qa', element: page(() => import('@/pages/qa/QaPage'), 'QaPage') },
           { path: 'qa/suites/:suiteId', element: page(() => import('@/pages/qa/TestSuitePage'), 'TestSuitePage') },
           { path: 'qa/runs/:runId', element: page(() => import('@/pages/qa/TestRunPage'), 'TestRunPage') },
-          { path: 'diagrams', element: page(() => import('@/pages/diagrams/DiagramsPage'), 'DiagramsPage') },
-          { path: 'diagrams/:diagramId', element: page(() => import('@/pages/diagrams/DiagramEditorPage'), 'DiagramEditorPage') },
+          { path: 'diagrams', element: <Navigate to="/diagrams/drawio" replace /> },
+          { path: 'diagrams/drawio/:diagramId', element: page(() => import('@/pages/diagrams/DrawioStudioPage'), 'DrawioStudioPage') },
+          { path: 'diagrams/drawio', element: page(() => import('@/pages/diagrams/DrawioStudioPage'), 'DrawioStudioPage') },
+          { path: 'diagrams/whiteboard/:diagramId', element: page(() => import('@/pages/diagrams/WhiteboardStudioPage'), 'WhiteboardStudioPage') },
+          { path: 'diagrams/whiteboard', element: page(() => import('@/pages/diagrams/WhiteboardStudioPage'), 'WhiteboardStudioPage') },
+          { path: 'diagrams/:diagramId', element: <LegacyDiagramRedirect /> },
+          { path: 'presentations', element: <Navigate to="/presentations/canva" replace /> },
+          { path: 'presentations/canva/callback', element: page(() => import('@/pages/presentations/CanvaCallbackPage'), 'CanvaCallbackPage') },
+          { path: 'presentations/canva', element: page(() => import('@/pages/presentations/CanvaStudioPage'), 'CanvaStudioPage') },
+          { path: 'presentations/canva/:presentationId', element: page(() => import('@/pages/presentations/PresentationEditorPage'), 'PresentationEditorPage') },
+          { path: 'presentations/figma/callback', element: page(() => import('@/pages/presentations/FigmaCallbackPage'), 'FigmaCallbackPage') },
+          { path: 'presentations/figma', element: page(() => import('@/pages/presentations/FigmaStudioPage'), 'FigmaStudioPage') },
           { path: 'files/*', element: page(() => import('@/pages/files/FileManagerPage'), 'FileManagerPage') },
           { path: 'library/accounts', element: page(() => import('@/pages/library/AccountsPage'), 'AccountsPage') },
           { path: 'library/api-keys', element: page(() => import('@/pages/library/AccountsPage'), 'ApiKeysPage') },

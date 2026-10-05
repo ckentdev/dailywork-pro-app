@@ -4,6 +4,7 @@ export interface NewTaskDefaults {
   project_id?: number
   parent_id?: number
   module_id?: number
+  feature_id?: number
   status?: string
   assignee?: string
 }

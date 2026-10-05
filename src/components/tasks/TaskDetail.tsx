@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertOctagon, Bug, CheckSquare, Clock, Link2, MoreHorizontal, Pencil, Play, Plus, Square, Trash2, X } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSession } from '@/auth/AuthProvider'
@@ -10,7 +10,7 @@ import { ActorName } from '@/components/ui/avatar'
 import { Badge, StatusDot } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/ui/dialog'
-import { ErrorState, PageLoader } from '@/components/ui/feedback'
+import { ErrorState, PageLoader, Saving } from '@/components/ui/feedback'
 import { Checkbox, Input, Select, TagInput, Textarea } from '@/components/ui/form'
 import { DropdownMenu, MenuItem, Tabs } from '@/components/ui/menu'
 import { useProjectMembers } from '@/hooks/useData'
@@ -61,7 +61,26 @@ function TaskDetailBody({ task, onDeleted }: { task: Task; onDeleted?: () => voi
   const canEdit = Boolean(task.abilities.edit)
   const canAssign = Boolean(task.abilities.assign)
   const internal = !session.is_external
+  const projectId = task.project?.id ?? null
+  const { data: modules = [] } = useQuery({
+    queryKey: ['project-modules', projectId],
+    queryFn: () => api.get<Resource<{ id: number; name: string; features?: { id: number; name: string }[] }[]>>(`/projects/${projectId}/modules`).then((response) => response.data),
+    enabled: Boolean(projectId),
+  })
+  const placementTicket = useRef(0)
+  const [placement, setPlacement] = useState<{ field: 'module' | 'feature'; moduleId: string; featureId: string } | null>(null)
+  const selectedModuleId = placement?.moduleId ?? (task.module ? String(task.module.id) : '')
+  const selectedFeatureId = placement?.featureId ?? (task.feature ? String(task.feature.id) : '')
+  const moduleFeatures = modules.find((module) => String(module.id) === selectedModuleId)?.features ?? []
   const save = (patch: Record<string, unknown>) => update.mutate({ id: task.id, patch })
+  const savePlacement = (field: 'module' | 'feature', moduleId: string, featureId: string) => {
+    const ticket = ++placementTicket.current
+    setPlacement({ field, moduleId, featureId })
+    update.mutate(
+      { id: task.id, patch: { module_id: moduleId ? Number(moduleId) : null, feature_id: featureId ? Number(featureId) : null } },
+      { onSettled: () => { if (placementTicket.current === ticket) setPlacement(null) } },
+    )
+  }
   const isTimingThis = timer.running?.task?.id === task.id
 
   return (
@@ -212,7 +231,67 @@ function TaskDetailBody({ task, onDeleted }: { task: Task; onDeleted?: () => voi
             </span>
           </Property>
         )}
-        {task.module && <Property label="Module">{task.module.name}</Property>}
+        {(modules.length > 0 || task.module || task.feature) && (
+          <Property label="Module">
+            {canEdit ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Select
+                    value={selectedModuleId}
+                    disabled={placement !== null}
+                    aria-busy={placement?.field === 'module'}
+                    onChange={(e) => {
+                      const moduleId = e.target.value
+                      const features = modules.find((module) => String(module.id) === moduleId)?.features ?? []
+                      const featureStillFits = task.feature && features.some((feature) => feature.id === task.feature?.id)
+                      savePlacement('module', moduleId, featureStillFits && task.feature ? String(task.feature.id) : '')
+                    }}
+                    className="h-7"
+                    aria-label="Module"
+                  >
+                    <option value="">No module</option>
+                    {modules.map((module) => (
+                      <option key={module.id} value={module.id}>
+                        {module.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {placement?.field === 'module' && <Saving />}
+              </div>
+            ) : (
+              (task.module?.name ?? '—')
+            )}
+          </Property>
+        )}
+        {(modules.length > 0 || task.module || task.feature) && (
+          <Property label="Feature">
+            {canEdit ? (
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <Select
+                    value={selectedFeatureId}
+                    onChange={(e) => savePlacement('feature', selectedModuleId, e.target.value)}
+                    className="h-7"
+                    aria-label="Feature"
+                    aria-busy={placement?.field === 'feature'}
+                    disabled={placement !== null || !selectedModuleId || moduleFeatures.length === 0}
+                  >
+                    <option value="">{selectedModuleId ? (moduleFeatures.length ? 'No feature' : 'No features in this module') : 'Choose a module first'}</option>
+                    {moduleFeatures.map((feature) => (
+                      <option key={feature.id} value={feature.id}>
+                        {feature.name}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                {placement?.field === 'feature' && <Saving />}
+              </div>
+            ) : (
+              (task.feature?.name ?? '—')
+            )}
+          </Property>
+        )}
         {internal && canEdit && (
           <Property label="Visibility">
             <Select value={task.visibility} onChange={(e) => save({ visibility: e.target.value })} className="h-7">

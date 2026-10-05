@@ -42,7 +42,8 @@ export function TaskRow({ task, showProject = true, trailing }: { task: Task; sh
         <StatusDot status={task.status} />
         <span className="mono-id w-24 shrink-0 truncate text-xs text-text-muted">{task.key}</span>
         <span className="min-w-0 flex-1 truncate">{task.title}</span>
-        {showProject && task.project && <span className="hidden max-w-36 truncate text-xs text-text-muted sm:inline">{task.project.name}</span>}
+        {task.module && <span className="hidden max-w-36 truncate text-xs text-text-muted sm:inline">{task.feature ? `${task.module.name} · ${task.feature.name}` : task.module.name}</span>}
+        {showProject && task.project && <span className="hidden max-w-36 truncate text-xs text-text-muted md:inline">{task.project.name}</span>}
         <PriorityIcon priority={task.priority} />
         <span className="w-20 text-right text-xs">
           <DueText task={task} />
@@ -65,9 +66,16 @@ export function TaskRows({ tasks, showProject, empty = 'Nothing here' }: { tasks
   )
 }
 
+function placementLabel(task: Task) {
+  const moduleName = task.module?.name ?? 'No module'
+  const featureName = task.feature?.name ?? 'No feature'
+  return `${moduleName} · ${featureName}`
+}
+
 function TaskTableRow({ task, showProject, nested, child, expanded, onToggle }: { task: Task; showProject: boolean; nested: boolean; child?: boolean; expanded?: boolean; onToggle?: () => void }) {
   const { openTask } = useUi()
   const subtasks = task.subtasks ?? []
+  const placement = placementLabel(task)
 
   return (
     <Tr onClick={() => openTask(task.id)} className={child ? 'bg-canvas' : undefined}>
@@ -95,10 +103,13 @@ function TaskTableRow({ task, showProject, nested, child, expanded, onToggle }: 
         </span>
       </Td>
       <Td className="max-w-0">
-        <div className="flex items-center gap-2">
-          <span className="truncate">{task.title}</span>
-          {task.parent && !child && <span className="shrink-0 text-xs text-slate-400">↳ {task.parent.key}</span>}
-          <Counters task={task} />
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 truncate">{task.title}</span>
+            {task.parent && !child && <span className="shrink-0 text-xs text-text-muted">↳ {task.parent.key}</span>}
+            <Counters task={task} />
+          </div>
+          <p className="mt-0.5 text-xs text-text-muted">{placement}</p>
         </div>
       </Td>
       {showProject && <Td className="hidden max-w-44 truncate text-slate-600 lg:table-cell dark:text-slate-400">{task.project?.name ?? '—'}</Td>}

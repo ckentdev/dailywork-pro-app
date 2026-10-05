@@ -223,6 +223,8 @@ export interface ProjectModule {
   repo_path?: string | null
   repo_kind?: 'folder' | 'file' | null
   features: Feature[]
+  tasks_count?: number
+  open_tasks_count?: number
 }
 
 export interface ProjectDetail {
@@ -336,6 +338,7 @@ export interface AttentionItem {
 export interface Dashboard {
   greeting_name: string
   attention: AttentionItem[]
+  my_work: Task[]
   today: Record<'overdue' | 'due_today' | 'high_priority' | 'blocked' | 'in_progress' | 'for_review' | 'client_review', Task[]>
   waiting: { for_review: number; qa_testing: number; client_review: number; blocked: number }
   projects: Project[]
@@ -845,7 +848,7 @@ export interface SupportTicket {
 }
 
 export interface SearchResult {
-  type: 'task' | 'requirement' | 'issue' | 'release' | 'project' | 'client' | 'user' | 'document' | 'wiki' | 'article' | 'invoice' | 'ticket' | 'diagram' | 'file'
+  type: 'task' | 'requirement' | 'issue' | 'release' | 'project' | 'client' | 'user' | 'document' | 'wiki' | 'article' | 'invoice' | 'ticket' | 'diagram' | 'presentation' | 'file'
   id: number
   title: string
   subtitle: string | null

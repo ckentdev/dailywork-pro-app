@@ -57,7 +57,7 @@ function subjectPath(type: string, id: number) {
   if (type === 'requirement') return `/requirements/${id}`
   if (type === 'issue') return `/issues/${id}`
   if (type === 'project') return `/projects/${id}`
-  if (type === 'diagram') return `/diagrams/${id}`
+  if (type === 'diagram') return '/diagrams/drawio'
   return null
 }
 

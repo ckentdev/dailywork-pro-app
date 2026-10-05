@@ -39,7 +39,10 @@ import {
   Monitor,
   Moon,
   Pin as PinIcon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Pencil,
+  Presentation,
   Plus,
   Trash2,
   Receipt,
@@ -60,6 +63,7 @@ import { Link, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSession } from '@/auth/AuthProvider'
 import { Avatar } from '@/components/ui/avatar'
+import { CanvaLogo, DrawioLogo, FigmaLogo, WhiteboardLogo } from '@/components/brand/logos'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -69,7 +73,7 @@ import { Pagination } from '@/components/ui/page'
 import { visibleNavigation } from '@/config/navigation'
 import { api, errorMessage } from '@/lib/api'
 import { getTheme, setTheme } from '@/lib/theme'
-import type { Activity as ActivityRecord, Dashboard, OrganizationSummary, Paginated, Project, ProjectDetail } from '@/lib/types'
+import type { Activity as ActivityRecord, Dashboard, OrganizationSummary, Paginated, Project, ProjectDetail, Resource, Task } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { useUnreadCount } from './Topbar'
 import { CreateOrganizationDialog, DeleteOrganizationDialog, RenameOrganizationDialog } from './CreateOrganizationDialog'
@@ -167,7 +171,6 @@ const GROUP_DEFS: { id: string; label: string; icon: LucideIcon; cluster: string
     icon: Rocket,
     cluster: 'delivery',
     to: [
-      { path: '/diagrams' },
       { path: '/releases', label: 'All releases' },
       { path: '/releases?status=draft', label: 'Drafts', icon: Tag, gate: '/releases' },
       { path: '/deployments' },
@@ -239,6 +242,18 @@ const GROUP_DEFS: { id: string; label: string; icon: LucideIcon; cluster: string
       { path: '/maintenance', section: 'Maintenance' },
     ],
   },
+  {
+    id: 'tools',
+    label: 'Tools',
+    icon: Presentation,
+    cluster: 'operations',
+    to: [
+      { path: '/diagrams/drawio', label: 'Create with Draw.io', icon: DrawioLogo as LucideIcon, section: 'Diagram Studio', gate: '/diagrams' },
+      { path: '/diagrams/whiteboard', label: 'Discuss with Whiteboard', icon: WhiteboardLogo as LucideIcon, section: 'Diagram Studio', gate: '/diagrams' },
+      { path: '/presentations/canva', label: 'Explore with Canva', icon: CanvaLogo as LucideIcon, section: 'Presentation Studio', gate: '/presentations' },
+      { path: '/presentations/figma', label: 'Explore with Figma', icon: FigmaLogo as LucideIcon, section: 'Presentation Studio', gate: '/presentations' },
+    ],
+  },
   { id: 'intelligence', label: 'Intelligence', icon: Bot, cluster: 'system', to: [{ path: '/agents' }, { path: '/automations' }, { path: '/reports' }] },
   {
     id: 'admin',
@@ -301,14 +316,19 @@ function matchGroup(pathname: string, groups: NavGroup[]): string | null {
   return best?.id ?? null
 }
 
+const SUBMENU_KEY = 'dailywork.sidebar.submenu'
+
 interface NavMenuValue {
   groups: NavGroup[]
   activeId: string
   openGroup: (id: string) => void
   showProject: boolean
+  projectId: number
   backToGroup: () => void
   pickingGroup: boolean
   openGroupPicker: () => void
+  submenuOpen: boolean
+  toggleSubmenu: () => void
 }
 
 const NavMenuContext = createContext<NavMenuValue | null>(null)
@@ -329,12 +349,42 @@ export function NavMenuProvider({ children }: { children: ReactNode }) {
   const [sticky, setSticky] = useState(matched ?? 'home')
   if (matched && sticky !== matched) setSticky(matched)
   const routeGroup = matched ?? sticky
-  const projectId = Number(useMatches().map((match) => match.params.projectId).find(Boolean))
+  const routeProjectId = Number(useMatches().map((match) => match.params.projectId).find(Boolean)) || 0
+  const taskDetailId = Number(pathname.match(/^\/tasks\/(\d+)$/)?.[1] ?? 0)
+  const taskProject = useQuery({
+    queryKey: ['task', taskDetailId],
+    queryFn: () => api.get<Resource<Task>>(`/tasks/${taskDetailId}`),
+    enabled: taskDetailId > 0,
+    select: (response) => response.data.project?.id ?? 0,
+  })
+  const taskProjectId = taskProject.data ?? 0
+  const [heldProjectId, setHeldProjectId] = useState(0)
+  const projectId = routeProjectId || taskProjectId || (taskDetailId > 0 && taskProject.isPending ? heldProjectId : 0)
+  if (projectId !== heldProjectId) setHeldProjectId(projectId)
   const [opened, setOpened] = useState<{ id: string; path: string } | null>(null)
   const [pickingPath, setPickingPath] = useState<string | null>(null)
+  const [submenuOpen, setSubmenuOpen] = useState(() => {
+    try {
+      return localStorage.getItem(SUBMENU_KEY) !== 'hidden'
+    } catch {
+      return true
+    }
+  })
   const activeId = opened?.path === pathname ? opened.id : routeGroup
   const showProject = projectId > 0 && activeId === 'work'
   const pickingGroup = pickingPath === pathname
+
+  const toggleSubmenu = () => {
+    setSubmenuOpen((open) => {
+      const next = !open
+      try {
+        localStorage.setItem(SUBMENU_KEY, next ? 'shown' : 'hidden')
+      } catch {
+        /* The menu still toggles for this visit. */
+      }
+      return next
+    })
+  }
 
   return (
     <NavMenuContext.Provider
@@ -344,14 +394,23 @@ export function NavMenuProvider({ children }: { children: ReactNode }) {
         openGroup: (id) => {
           setPickingPath(null)
           setOpened({ id, path: pathname })
+          setSubmenuOpen(true)
+          try {
+            localStorage.setItem(SUBMENU_KEY, 'shown')
+          } catch {
+            /* Opening a group still shows the menu. */
+          }
         },
         showProject,
+        projectId,
         backToGroup: () => {
           setOpened(null)
           navigate('/projects')
         },
         pickingGroup,
         openGroupPicker: () => setPickingPath(pathname),
+        submenuOpen,
+        toggleSubmenu,
       }}
     >
       {children}
@@ -376,6 +435,7 @@ const PROJECT_PIN_ICONS: [string, LucideIcon][] = [
   ['/repository', Code2],
   ['/modules', Box],
   ['/diagrams', DraftingCompass],
+  ['/presentations', Presentation],
   ['/releases', Tag],
   ['/deployments', Rocket],
   ['/issues', Bug],
@@ -406,7 +466,7 @@ function pinIcon(to: string, catalog: { to: string; icon: LucideIcon }[]): Lucid
 }
 
 export function WorkspaceRail() {
-  const { groups, activeId, openGroup } = useNavMenu()
+  const { groups, activeId, openGroup, submenuOpen, toggleSubmenu } = useNavMenu()
   const { data: unread = 0 } = useUnreadCount()
 
   return (
@@ -437,7 +497,19 @@ export function WorkspaceRail() {
           )
         })}
       </div>
-      <div className="mt-2">
+      <div className="mt-2 flex flex-col items-center gap-1">
+        <Tooltip content={submenuOpen ? 'Hide menu' : 'Show menu'} side="right">
+          <button
+            type="button"
+            aria-expanded={submenuOpen}
+            aria-controls="context-nav"
+            aria-label={submenuOpen ? 'Hide menu' : 'Show menu'}
+            onClick={toggleSubmenu}
+            className="grid size-[38px] place-items-center rounded-lg text-rail-ink transition-colors hover:bg-rail-hover hover:text-white"
+          >
+            {submenuOpen ? <PanelLeftClose className="size-[18px]" aria-hidden /> : <PanelLeftOpen className="size-[18px]" aria-hidden />}
+          </button>
+        </Tooltip>
         <UserMenu variant="mark" />
       </div>
     </nav>
@@ -512,8 +584,7 @@ function RecentLinks({ groupId, onNavigate }: { groupId: string; onNavigate: () 
 
 export function ContextNav({ open, onClose }: { open: boolean; onClose: () => void }) {
   const session = useSession()
-  const { groups, activeId, openGroup, showProject, backToGroup, pickingGroup, openGroupPicker } = useNavMenu()
-  const projectId = Number(useMatches().map((match) => match.params.projectId).find(Boolean))
+  const { groups, activeId, openGroup, showProject, projectId, backToGroup, pickingGroup, openGroupPicker, submenuOpen } = useNavMenu()
   const projectQuery = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => api.get<ProjectDetail>(`/projects/${projectId}`),
@@ -529,6 +600,7 @@ export function ContextNav({ open, onClose }: { open: boolean; onClose: () => vo
       className={cn(
         'z-20 flex h-full w-sidebar min-w-0 shrink-0 flex-col items-stretch overflow-x-hidden border-r border-border bg-surface text-left',
         'max-[899px]:fixed max-[899px]:inset-y-0 max-[899px]:right-auto max-[899px]:left-0 max-[899px]:transition-transform max-[899px]:duration-200',
+        !submenuOpen && 'min-[900px]:hidden',
         open ? 'max-[899px]:translate-x-0' : 'max-[899px]:-translate-x-full',
       )}
     >
@@ -594,6 +666,7 @@ function locationQuery(pathname: string, search: string) {
 function matchScore(pathname: string, search: string, item: SideItem) {
   if (pathname.startsWith('/billing/proposals') && item.to.startsWith('/billing?tab=proposals')) return 200
   if (pathname.startsWith('/billing/contracts') && item.to.startsWith('/billing?tab=contracts')) return 200
+  if (/^\/tasks\/\d+$/.test(pathname) && /^\/projects\/\d+\/tasks$/.test(item.to.split('?')[0])) return 200
   const target = new URL(item.to, 'http://dailywork.local')
   const path = target.pathname
   const actual = locationQuery(pathname, search)
@@ -806,7 +879,6 @@ function ProjectNav({ project, internal, onNavigate, onBack }: { project: Projec
       items: [
         ...(internal && allow('repositories.view') ? [{ to: `${base}/repository`, label: 'Repository', icon: Code2 }] : []),
         { to: `${base}/modules`, label: 'Modules', icon: Box },
-        ...(allow('diagrams.view') ? [{ to: `${base}/diagrams`, label: 'Diagrams', icon: DraftingCompass }] : []),
         ...(allow('deployments.view') ? [{ to: `${base}/releases`, label: 'Releases', icon: Tag }] : []),
         ...(internal && allow('deployments.view') ? [{ to: `${base}/deployments`, label: 'Deployments', icon: Rocket }] : []),
       ],
@@ -839,6 +911,20 @@ function ProjectNav({ project, internal, onNavigate, onBack }: { project: Projec
       items: [
         ...(allow('billing.view') ? [{ to: `${base}/billing`, label: 'Billing', icon: Briefcase }] : []),
         ...(allow('support.view') ? [{ to: `${base}/tickets`, label: 'Tickets', icon: LifeBuoy }] : []),
+      ],
+    },
+    {
+      label: 'Diagram Studio',
+      items: [
+        ...(allow('diagrams.view') ? [{ to: `${base}/diagrams/drawio`, label: 'Create with Draw.io', icon: DrawioLogo as LucideIcon }] : []),
+        ...(allow('diagrams.view') ? [{ to: `${base}/diagrams/whiteboard`, label: 'Discuss with Whiteboard', icon: WhiteboardLogo as LucideIcon }] : []),
+      ],
+    },
+    {
+      label: 'Presentation Studio',
+      items: [
+        ...(allow('presentations.view') ? [{ to: `${base}/presentations/canva`, label: 'Explore with Canva', icon: CanvaLogo as LucideIcon }] : []),
+        ...(allow('presentations.view') ? [{ to: `${base}/presentations/figma`, label: 'Explore with Figma', icon: FigmaLogo as LucideIcon }] : []),
       ],
     },
   ].filter((section) => section.items.length > 0)
@@ -1082,7 +1168,9 @@ function UserMenu({ variant }: { variant: 'mark' | 'row' }) {
   const { logout } = useAuth()
   const navigate = useNavigate()
   const [theme, setThemeState] = useState(getTheme())
+  const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
   const user = session.user
+  const photo = user.avatar_url && failedPhoto !== user.avatar_url ? user.avatar_url : null
 
   const changeTheme = (next: 'light' | 'dark' | 'system') => {
     setTheme(next)
@@ -1097,7 +1185,11 @@ function UserMenu({ variant }: { variant: 'mark' | 'row' }) {
       trigger={
         variant === 'mark' ? (
           <button type="button" aria-label={`${user.name}, account menu`} className="relative grid size-[30px] place-items-center rounded-full bg-[#26383C] text-[11px] font-semibold text-white">
-            {user.initials}
+            {photo ? (
+              <img src={photo} alt="" className="size-[30px] rounded-full object-cover" onError={() => setFailedPhoto(photo)} />
+            ) : (
+              user.initials
+            )}
             <span className="absolute -right-px -bottom-px size-[9px] rounded-full border-2 border-rail bg-[#22C55E]" />
           </button>
         ) : (

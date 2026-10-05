@@ -12,10 +12,10 @@ import { api, errorMessage } from '@/lib/api'
 import type { Comment, Resource } from '@/lib/types'
 import { cn, formatDateTime, timeAgo } from '@/lib/utils'
 
-export type CommentableType = 'tasks' | 'requirements' | 'issues' | 'releases' | 'documents' | 'diagrams' | 'files'
+export type CommentableType = 'tasks' | 'requirements' | 'issues' | 'releases' | 'documents' | 'diagrams' | 'files' | 'presentations'
 
 /** Query key prefix of the parent record (used to refresh its activity feed). */
-const recordKey: Record<CommentableType, string> = { tasks: 'task', requirements: 'requirement', issues: 'issue', releases: 'release', documents: 'document', diagrams: 'diagram', files: 'file' }
+const recordKey: Record<CommentableType, string> = { tasks: 'task', requirements: 'requirement', issues: 'issue', releases: 'release', documents: 'document', diagrams: 'diagram', files: 'file', presentations: 'presentation' }
 
 interface ThreadTarget {
   type: CommentableType
@@ -36,7 +36,7 @@ function renderBody(body: string): ReactNode[] {
   )
 }
 
-export function CommentThread({ type, id, projectId }: ThreadTarget) {
+export function CommentThread({ type, id, projectId, anchor = null }: ThreadTarget & { anchor?: Record<string, string> | null }) {
   const queryClient = useQueryClient()
   const target = { type, id, projectId }
   const { data: comments = [], isLoading } = useQuery({
@@ -57,7 +57,7 @@ export function CommentThread({ type, id, projectId }: ThreadTarget) {
       {comments.map((comment) => (
         <CommentItem key={comment.id} comment={comment} target={target} onChange={refresh} />
       ))}
-      <Composer target={target} onPosted={refresh} />
+      <Composer target={target} onPosted={refresh} anchor={anchor} />
     </div>
   )
 }
@@ -154,7 +154,7 @@ function CommentItem({ comment, target, onChange, isReply = false }: { comment: 
   )
 }
 
-function Composer({ target, parent, onPosted, compact = false }: { target: ThreadTarget; parent?: Comment; onPosted: () => void; compact?: boolean }) {
+function Composer({ target, parent, onPosted, compact = false, anchor = null }: { target: ThreadTarget; parent?: Comment; onPosted: () => void; compact?: boolean; anchor?: Record<string, string> | null }) {
   const session = useSession()
   const internal = !session.is_external
   const [body, setBody] = useState('')
@@ -172,7 +172,7 @@ function Composer({ target, parent, onPosted, compact = false }: { target: Threa
       : []
 
   const post = useMutation({
-    mutationFn: () => api.post(`/${target.type}/${target.id}/comments`, { body, parent_id: parent?.id, visibility: shared ? 'shared' : 'internal' }),
+    mutationFn: () => api.post(`/${target.type}/${target.id}/comments`, { body, parent_id: parent?.id, visibility: shared ? 'shared' : 'internal', anchor: parent ? null : anchor }),
     onSuccess: () => {
       setBody('')
       onPosted()

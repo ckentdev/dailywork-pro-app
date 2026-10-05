@@ -5,6 +5,7 @@ import { CreateOrganizationDialog } from '@/components/layout/CreateOrganization
 import { Button } from '@/components/ui/button'
 import { EmptyState, PageLoader } from '@/components/ui/feedback'
 import { applyAppMeta, applyHomeMeta } from '@/lib/page-meta'
+import { syncStatusBar } from '@/lib/theme'
 import { useAuth } from './AuthProvider'
 
 export function RequireAuth() {
@@ -15,6 +16,7 @@ export function RequireAuth() {
     const landing = document.getElementById('seo-landing')
     const apply = (show: boolean) => {
       document.documentElement.classList.toggle('dw-app', !show)
+      syncStatusBar()
       if (landing instanceof HTMLElement) landing.inert = !show
       if (show) applyHomeMeta()
       else applyAppMeta()

@@ -7,11 +7,27 @@ export function getTheme(): Theme {
   return stored === 'light' || stored === 'dark' ? stored : 'system'
 }
 
+const AUTH_PATHS = ['/login', '/register', '/forgot-password', '/reset-password']
+
+/** Status bar color for the surface at the top of the screen. */
+export function statusBarColor(dark = document.documentElement.classList.contains('dark')): string {
+  const path = window.location.pathname
+  const auth = AUTH_PATHS.some((route) => path === route) || path.startsWith('/invitations/')
+  const workspace = document.documentElement.classList.contains('dw-app') && !auth
+  if (!workspace) return dark ? '#050807' : '#fafaf9'
+  return dark ? '#111111' : '#ffffff'
+}
+
+export function syncStatusBar(): void {
+  const dark = document.documentElement.classList.contains('dark')
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', statusBarColor(dark))
+  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', dark ? 'black' : 'default')
+}
+
 export function applyTheme(theme: Theme = getTheme()): void {
   const dark = theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
   document.documentElement.classList.toggle('dark', dark)
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#000000' : '#ffffff')
-  document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')?.setAttribute('content', dark ? 'black' : 'default')
+  syncStatusBar()
 }
 
 export function setTheme(theme: Theme): void {

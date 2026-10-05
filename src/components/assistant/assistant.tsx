@@ -183,6 +183,7 @@ export function AssistantRoot({ children }: { children: ReactNode }) {
     if (params.taskId) return { module: 'tasks', subject_type: 'task', subject_id: Number(params.taskId), label: `Task ${params.taskId}` }
     if (params.requirementId) return { module: 'requirements', subject_type: 'requirement', subject_id: Number(params.requirementId), label: `Requirement ${params.requirementId}` }
     if (params.issueId) return { module: 'issues', subject_type: 'issue', subject_id: Number(params.issueId), label: `Bug ${params.issueId}` }
+    if (params.presentationId) return { module: 'presentations', subject_type: 'presentation', subject_id: Number(params.presentationId), label: `Presentation ${params.presentationId}` }
     if (params.documentId) return { module: 'documents', subject_type: 'document', subject_id: Number(params.documentId), label: `Document ${params.documentId}` }
     if (params.projectId) return { module: 'projects', subject_type: 'project', subject_id: Number(params.projectId), label: `Project ${params.projectId}` }
     return null

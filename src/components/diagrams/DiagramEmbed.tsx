@@ -30,7 +30,7 @@ export function DiagramEmbed({ id, version }: { id: number; version?: number }) 
   return (
     <div className="my-3 overflow-hidden rounded border border-slate-200 dark:border-slate-800">
       <div className="flex items-center justify-between border-b border-slate-200 px-2 py-1 text-xs dark:border-slate-800">
-        <Link to={`/diagrams/${id}`} className="font-medium hover:underline">{diagram.data?.name ?? 'Diagram'}</Link>
+        <Link to={`/diagrams/drawio/${id}`} className="font-medium hover:underline">{diagram.data?.name ?? 'Diagram'}</Link>
         {stale && <span className="text-amber-700">A newer version is available. Update the embed to {`[[diagram:${id}]]`}.</span>}
       </div>
       <div className="h-64">

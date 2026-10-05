@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bookmark, Bug, Building2, ChevronRight, Clock, FolderPlus, ListChecks, Menu, Moon, Plus, Rocket, Search, Sparkles, Sun, Tag, UserPlus } from 'lucide-react'
+import { Bookmark, Bug, Building2, ChevronRight, ChevronUp, Clock, FolderPlus, ListChecks, Menu, Moon, Plus, Rocket, Search, Sparkles, Sun, Tag, UserPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { useAuth, useSession } from '@/auth/AuthProvider'
@@ -29,6 +29,7 @@ const CRUMB: Record<string, string> = {
   issues: 'Issues',
   qa: 'QA & Testing',
   diagrams: 'Diagram Studio',
+  presentations: 'Presentation Studio',
   knowledge: 'Knowledge',
   calendar: 'Calendar',
   messages: 'Messages',
@@ -90,7 +91,7 @@ function BookmarkButton({ label }: { label: string }) {
   )
 }
 
-export function Topbar({ onMenu }: { onMenu: () => void }) {
+export function Topbar({ onMenu, onHide }: { onMenu: () => void; onHide: () => void }) {
   const session = useSession()
   const { can } = useAuth()
   const { openPalette, openNewTask, openLogTime } = useUi()
@@ -218,6 +219,10 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           )}
         </DropdownMenu>
       )}
+
+      <Button size="icon" className="hidden min-[900px]:inline-flex" aria-label="Hide header" title="Hide header" onClick={onHide}>
+        <ChevronUp />
+      </Button>
     </header>
   )
 }

@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
 import { Field, Input, SearchInput, Select } from '@/components/ui/form'
+import { Tabs } from '@/components/ui/menu'
 import { Pagination } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
 import type { GithubConnection, GithubRepoOption, RepoCommit, RepositoryRecord, Resource, SecretRef } from '@/lib/types'
@@ -48,6 +49,12 @@ export function ProjectRepository() {
   if (error) return <ErrorState error={error} onRetry={() => void refetch()} />
   if (isLoading || !data) return <SkeletonRows />
 
+  const selectRepository = (id: number) => {
+    const next = new URLSearchParams(params)
+    next.set('repo', String(id))
+    setSearchParams(next, { replace: true })
+  }
+
   const connect = () => {
     if (!github.data?.install_url) return
     sessionStorage.setItem(RETURN_KEY, `/projects/${project.id}/repository`)
@@ -68,6 +75,11 @@ export function ProjectRepository() {
                   : 'Optional. Link a repository manually for signed webhooks.'}
             </p>
           </div>
+          {canManage && (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus /> Link manually
+            </Button>
+          )}
           {canManage && github.data?.connected && (
             <Button size="sm" variant="ghost" onClick={() => setPicking(true)}>
               <GitBranch /> Link repository
@@ -81,29 +93,46 @@ export function ProjectRepository() {
           {canManage && github.data && !github.data.configured && <Badge>App not configured</Badge>}
         </CardBody>
       </Card>
-      {canManage && (
-        <div className="flex justify-end">
-          <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus /> Link manually
-          </Button>
-        </div>
-      )}
       {data.length === 0 ? (
         <Card>
           <EmptyState icon={GitBranch} title="No repository linked" hint="Connect GitHub, or add a repository so signed webhooks can attach commits to tasks." />
         </Card>
       ) : (
-        data.map((repository) => <RepositoryCard key={repository.id} repository={repository} canManage={canManage} />)
+        <RepositoryTabs repositories={data} canManage={canManage} />
       )}
-      {creating && <RepositoryDialog projectId={project.id} onClose={() => setCreating(false)} />}
-      {picking && <GithubPicker projectId={project.id} onClose={() => setPicking(false)} />}
+      {creating && <RepositoryDialog projectId={project.id} onClose={() => setCreating(false)} onLinked={selectRepository} />}
+      {picking && <GithubPicker projectId={project.id} onClose={() => setPicking(false)} onLinked={selectRepository} />}
     </div>
   )
 }
 
 const COMMIT_PAGE_SIZE = 10
 
-function RepositoryCard({ repository, canManage }: { repository: RepositoryRecord; canManage: boolean }) {
+function RepositoryTabs({ repositories, canManage }: { repositories: RepositoryRecord[]; canManage: boolean }) {
+  const [params, setSearchParams] = useSearchParams()
+  const requested = Number(params.get('repo'))
+  const active = repositories.find((repository) => repository.id === requested) ?? repositories[0]
+
+  return (
+    <Card className="overflow-hidden">
+      <Tabs
+        value={String(active.id)}
+        onValueChange={(value) => {
+          const next = new URLSearchParams(params)
+          next.set('repo', value)
+          setSearchParams(next, { replace: true })
+        }}
+        tabs={repositories.map((repository) => ({
+          value: String(repository.id),
+          label: <span title={repository.full_name}>{repository.full_name}</span>,
+        }))}
+      />
+      <RepositoryPanel key={active.id} repository={active} canManage={canManage} />
+    </Card>
+  )
+}
+
+function RepositoryPanel({ repository, canManage }: { repository: RepositoryRecord; canManage: boolean }) {
   const queryClient = useQueryClient()
   const [query, setQuery] = useState('')
   const [author, setAuthor] = useState('')
@@ -141,7 +170,7 @@ function RepositoryCard({ repository, canManage }: { repository: RepositoryRecor
   const pageRows = filtered.slice(pageStart, pageStart + COMMIT_PAGE_SIZE)
 
   return (
-    <Card>
+    <>
       <CardHeader
         title={
           repository.html_url ? (
@@ -203,7 +232,7 @@ function RepositoryCard({ repository, canManage }: { repository: RepositoryRecor
           onPage={setPage}
         />
       </CardBody>
-    </Card>
+    </>
   )
 }
 
@@ -239,7 +268,7 @@ function CommitRow({ commit }: { commit: RepoCommit }) {
   )
 }
 
-function GithubPicker({ projectId, onClose }: { projectId: number; onClose: () => void }) {
+function GithubPicker({ projectId, onClose, onLinked }: { projectId: number; onClose: () => void; onLinked: (id: number) => void }) {
   const queryClient = useQueryClient()
   const options = useQuery({
     queryKey: ['github', 'repositories'],
@@ -250,12 +279,13 @@ function GithubPicker({ projectId, onClose }: { projectId: number; onClose: () =
   const save = useMutation({
     mutationFn: () => {
       const repo = options.data?.find((item) => item.full_name === fullName)
-      return api.post('/repositories', { project_id: projectId, provider: 'github', full_name: fullName, default_branch: repo?.default_branch || 'main' })
+      return api.post<Resource<RepositoryRecord>>('/repositories', { project_id: projectId, provider: 'github', full_name: fullName, default_branch: repo?.default_branch || 'main' })
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: ['repositories', projectId] })
       void queryClient.invalidateQueries({ queryKey: ['github', 'checks', projectId] })
       toast.success('Repository linked')
+      onLinked(response.data.id)
       onClose()
     },
     onError: (error) => toast.error(errorMessage(error)),
@@ -311,7 +341,7 @@ function GithubPicker({ projectId, onClose }: { projectId: number; onClose: () =
   )
 }
 
-function RepositoryDialog({ projectId, onClose }: { projectId: number; onClose: () => void }) {
+function RepositoryDialog({ projectId, onClose, onLinked }: { projectId: number; onClose: () => void; onLinked: (id: number) => void }) {
   const queryClient = useQueryClient()
   const [fullName, setFullName] = useState('')
   const [provider, setProvider] = useState('fake')
@@ -324,11 +354,12 @@ function RepositoryDialog({ projectId, onClose }: { projectId: number; onClose: 
         const secret = await api.post<Resource<SecretRef>>('/secret-references', { key_path: keyPath.trim(), description: `${fullName} webhook` })
         webhook_secret_ref_id = secret.data.id
       }
-      return api.post('/repositories', { project_id: projectId, provider, full_name: fullName.trim(), default_branch: branch || 'main', webhook_secret_ref_id })
+      return api.post<Resource<RepositoryRecord>>('/repositories', { project_id: projectId, provider, full_name: fullName.trim(), default_branch: branch || 'main', webhook_secret_ref_id })
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: ['repositories', projectId] })
       toast.success('Repository linked')
+      onLinked(response.data.id)
       onClose()
     },
     onError: (e) => toast.error(errorMessage(e)),
