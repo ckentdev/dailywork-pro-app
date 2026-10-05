@@ -2,9 +2,9 @@
   RewriteEngine On
   RewriteBase /
 
-  # /api is proxied by the host. These paths must reach Laravel on the same host
-  # so Google sign-in can set the session cookie the app already sends to /api.
-  RewriteRule ^(auth|sanctum|storage)(/.*)?$ /backend-proxy.php?__path=/$1$2 [QSA,L]
+  # The public site only proxies /api to Laravel. Send the browser there for
+  # Google and GitHub sign-in so the session cookie stays on dailywork.pro.
+  RewriteRule ^auth/(google|github)/(redirect|callback)(/connect)?$ /api/auth/$1/$2$3 [R=302,L,QSA]
 
   RewriteRule ^index\.html$ - [L]
   RewriteCond %{REQUEST_FILENAME} !-f
