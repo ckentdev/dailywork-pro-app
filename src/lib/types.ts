@@ -80,6 +80,7 @@ export interface OrganizationSummary {
   id: number
   name: string
   slug: string
+  logo_url?: string | null
   role?: string
   status?: MemberStatus
 }

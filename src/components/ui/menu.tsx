@@ -65,7 +65,7 @@ export function MenuItem({
       )}
     >
       {icon}
-      <span className="flex-1">{children}</span>
+      <span className="min-w-0 flex-1 overflow-hidden">{children}</span>
       {checked && <Check className="text-accent-600" />}
     </Menu.Item>
   )

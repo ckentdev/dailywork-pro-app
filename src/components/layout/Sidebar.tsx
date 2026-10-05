@@ -37,7 +37,9 @@ import {
   MessageSquare,
   Monitor,
   Moon,
+  Pencil,
   Plus,
+  Trash2,
   Receipt,
   ScrollText,
   Rocket,
@@ -67,7 +69,7 @@ import { getTheme, setTheme } from '@/lib/theme'
 import type { Activity as ActivityRecord, Dashboard, Paginated, Project, ProjectDetail } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { useUnreadCount } from './Topbar'
-import { CreateOrganizationDialog } from './CreateOrganizationDialog'
+import { CreateOrganizationDialog, DeleteOrganizationDialog, RenameOrganizationDialog } from './CreateOrganizationDialog'
 import { usePins, type Pin } from './pins'
 import { usePublishedCrumbs } from './breadcrumbs'
 import { isRecentTarget, RECENT_LIMIT, recordRecent, useGroupRecents, type RecentItem } from './recents'
@@ -522,12 +524,12 @@ export function ContextNav({ open, onClose }: { open: boolean; onClose: () => vo
       id="context-nav"
       aria-label={showProject ? 'Project' : (group?.label ?? 'Menu')}
       className={cn(
-        'z-20 flex h-full w-sidebar shrink-0 flex-col items-stretch border-r border-border bg-surface text-left',
+        'z-20 flex h-full w-sidebar min-w-0 shrink-0 flex-col items-stretch overflow-x-hidden border-r border-border bg-surface text-left',
         'max-[899px]:fixed max-[899px]:inset-y-0 max-[899px]:right-auto max-[899px]:left-0 max-[899px]:transition-transform max-[899px]:duration-200',
         open ? 'max-[899px]:translate-x-0' : 'max-[899px]:-translate-x-full',
       )}
     >
-      <header className="h-13 shrink-0 border-b border-border">
+      <header className="h-13 min-w-0 shrink-0 overflow-hidden border-b border-border">
         <OrganizationSwitcher />
       </header>
       <div className="scrollbar-hairline flex-1 overflow-y-auto p-3">
@@ -856,10 +858,14 @@ function ProjectNav({ project, internal, onNavigate, onBack }: { project: Projec
 
 function OrganizationSwitcher() {
   const session = useSession()
-  const { switchOrganization } = useAuth()
+  const { can, switchOrganization } = useAuth()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const current = session.current_organization
+  const canManage = can('settings.manage')
+  const isOwner = session.membership?.role.slug === 'owner'
 
   const choose = async (id: number) => {
     if (id === current?.id) return
@@ -872,16 +878,23 @@ function OrganizationSwitcher() {
   }
 
   return (
-    <div className="h-full">
+    <div className="h-full min-w-0">
       <DropdownMenu
         align="start"
         className="w-60"
         trigger={
-          <button type="button" aria-label="Switch organization" className="flex h-13 w-full items-center gap-2.5 px-3 text-left hover:bg-surface-hover">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-subtle text-xs font-bold text-primary">{current?.name.charAt(0) ?? 'D'}</span>
-            <span className="min-w-0 flex-1">
+          <button type="button" aria-label="Switch organization" title={[current?.name ?? 'Dailywork', session.membership?.role.name, window.location.hostname].filter(Boolean).join(' | ')} className="flex h-13 w-full min-w-0 items-center gap-2.5 overflow-hidden px-3 text-left hover:bg-surface-hover">
+            {current?.logo_url ? (
+              <img src={current.logo_url} alt="" className="size-8 shrink-0 rounded-md object-cover" />
+            ) : (
+              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-subtle text-xs font-bold text-primary">{current?.name.charAt(0) ?? 'D'}</span>
+            )}
+            <span className="min-w-0 flex-1 overflow-hidden">
               <span className="block truncate text-sm leading-tight font-semibold">{current?.name ?? 'Dailywork'}</span>
-              <span className="block truncate text-xs text-text-muted">{session.membership?.role.name}</span>
+              <span className="block truncate text-xs text-text-muted">
+                {session.membership?.role.name}
+                {` | ${window.location.hostname}`}
+              </span>
             </span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-text-muted" aria-hidden />
           </button>
@@ -890,19 +903,37 @@ function OrganizationSwitcher() {
         <MenuLabel>Organizations</MenuLabel>
         {session.organizations.map((organization) => (
           <MenuItem key={organization.id} onSelect={() => void choose(organization.id)} checked={organization.id === current?.id} disabled={organization.status !== 'active'}>
-            <span className="block truncate">{organization.name}</span>
-            <span className="block text-xs text-text-muted">
+            <span className="block truncate" title={organization.name}>{organization.name}</span>
+            <span className="block truncate text-xs text-text-muted" title={`${organization.role ?? ''} | ${window.location.hostname}`}>
               {organization.role}
+              {` | ${window.location.hostname}`}
               {organization.status !== 'active' && ` · ${organization.status}`}
             </span>
           </MenuItem>
         ))}
         <MenuSeparator />
+        {canManage && current && (
+          <MenuItem icon={<Pencil />} onSelect={() => setRenaming(true)}>
+            Rename organization
+          </MenuItem>
+        )}
+        {canManage && (
+          <MenuItem icon={<Settings />} onSelect={() => navigate('/admin/settings')}>
+            Organization settings
+          </MenuItem>
+        )}
         <MenuItem icon={<Plus />} onSelect={() => setCreating(true)}>
           Create organization
         </MenuItem>
+        {isOwner && current && (
+          <MenuItem icon={<Trash2 />} danger onSelect={() => setDeleting(true)}>
+            Delete organization
+          </MenuItem>
+        )}
       </DropdownMenu>
       <CreateOrganizationDialog open={creating} onOpenChange={setCreating} />
+      {current && <RenameOrganizationDialog open={renaming} onOpenChange={setRenaming} name={current.name} />}
+      {current && <DeleteOrganizationDialog open={deleting} onOpenChange={setDeleting} name={current.name} />}
     </div>
   )
 }
