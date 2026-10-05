@@ -38,6 +38,7 @@ import {
   MessageSquare,
   Monitor,
   Moon,
+  Pin as PinIcon,
   Pencil,
   Plus,
   Trash2,
@@ -64,6 +65,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Checkbox, Field, Input } from '@/components/ui/form'
 import { DropdownMenu, MenuItem, MenuLabel, MenuSeparator, Tooltip } from '@/components/ui/menu'
+import { Pagination } from '@/components/ui/page'
 import { visibleNavigation } from '@/config/navigation'
 import { api, errorMessage } from '@/lib/api'
 import { getTheme, setTheme } from '@/lib/theme'
@@ -857,7 +859,22 @@ function ProjectNav({ project, internal, onNavigate, onBack }: { project: Projec
   )
 }
 
-const ORGANIZATION_MENU_LIMIT = 5
+const ORGANIZATION_MENU_LIMIT = 2
+const ORGANIZATION_PAGE_SIZE = 5
+
+function orgMenuKey(userId: number) {
+  return `dailywork.org-menu.${userId}`
+}
+
+function loadPinnedOrganizations(userId: number): number[] {
+  try {
+    const raw = localStorage.getItem(orgMenuKey(userId))
+    const parsed = raw ? JSON.parse(raw) as unknown : []
+    return Array.isArray(parsed) ? parsed.filter((id): id is number => Number.isInteger(id)).slice(0, ORGANIZATION_MENU_LIMIT) : []
+  } catch {
+    return []
+  }
+}
 
 function OrganizationSwitcher() {
   const session = useSession()
@@ -868,6 +885,8 @@ function OrganizationSwitcher() {
   const [deleting, setDeleting] = useState(false)
   const [browsing, setBrowsing] = useState(false)
   const [query, setQuery] = useState('')
+  const [page, setPage] = useState(1)
+  const [pinnedIds, setPinnedIds] = useState<number[]>(() => loadPinnedOrganizations(session.user.id))
   const current = session.current_organization
   const canManage = can('settings.manage')
   const isOwner = session.membership?.role.slug === 'owner'
@@ -875,12 +894,34 @@ function OrganizationSwitcher() {
     ...session.organizations.filter((organization) => organization.id === current?.id),
     ...session.organizations.filter((organization) => organization.id !== current?.id),
   ]
-  const visible = ordered.slice(0, ORGANIZATION_MENU_LIMIT)
+  const pinned = pinnedIds
+    .map((id) => ordered.find((organization) => organization.id === id))
+    .filter((organization): organization is OrganizationSummary => Boolean(organization))
+  const visible = [...pinned, ...ordered.filter((organization) => !pinned.some((item) => item.id === organization.id))].slice(0, ORGANIZATION_MENU_LIMIT)
   const hiddenCount = ordered.length - visible.length
   const needle = query.trim().toLowerCase()
   const matches = needle
     ? ordered.filter((organization) => [organization.name, organization.domain, organization.role].filter(Boolean).join(' ').toLowerCase().includes(needle))
     : ordered
+  const lastPage = Math.max(1, Math.ceil(matches.length / ORGANIZATION_PAGE_SIZE))
+  const currentPage = Math.min(page, lastPage)
+  if (currentPage !== page) setPage(currentPage)
+  const pageStart = (currentPage - 1) * ORGANIZATION_PAGE_SIZE
+  const pageRows = matches.slice(pageStart, pageStart + ORGANIZATION_PAGE_SIZE)
+
+  const togglePin = (id: number) => {
+    const next = pinnedIds.includes(id)
+      ? pinnedIds.filter((item) => item !== id)
+      : pinnedIds.length >= ORGANIZATION_MENU_LIMIT
+        ? null
+        : [...pinnedIds, id]
+    if (!next) {
+      toast.error('The menu shows 2 organizations. Unpin one to pin another.')
+      return
+    }
+    setPinnedIds(next)
+    localStorage.setItem(orgMenuKey(session.user.id), JSON.stringify(next))
+  }
 
   const choose = async (id: number) => {
     if (id === current?.id) return
@@ -921,7 +962,7 @@ function OrganizationSwitcher() {
           <OrganizationChoice key={organization.id} organization={organization} current={organization.id === current?.id} onSelect={() => void choose(organization.id)} />
         ))}
         {hiddenCount > 0 && (
-          <MenuItem onSelect={() => { setQuery(''); setBrowsing(true) }}>
+          <MenuItem onSelect={() => { setQuery(''); setPage(1); setBrowsing(true) }}>
             +{hiddenCount} more {hiddenCount === 1 ? 'organization' : 'organizations'}
           </MenuItem>
         )}
@@ -951,37 +992,75 @@ function OrganizationSwitcher() {
         title="Organizations"
         description={hiddenCount > 0 ? `${ordered.length} organizations` : undefined}
       >
-        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search organizations" autoFocus />
+        <Input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1) }} placeholder="Search organizations" autoFocus />
+        <p className="text-xs text-text-muted">Pin up to 2 organizations to keep them in the menu.</p>
         <div className="space-y-1">
-          {matches.map((organization) => (
-            <button
-              key={organization.id}
-              type="button"
-              disabled={organization.status !== 'active'}
-              onClick={() => {
-                setBrowsing(false)
-                void choose(organization.id)
-              }}
-              className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-medium" title={organization.name}>{organization.name}</span>
-                <span className="block truncate text-xs text-text-muted">
-                  {organization.role}
-                  {organization.domain ? ` | ${organization.domain}` : ''}
-                  {organization.status !== 'active' && ` · ${organization.status}`}
-                </span>
-              </span>
-              {organization.id === current?.id && <Check className="size-4 shrink-0 text-primary" aria-label="Current" />}
-            </button>
-          ))}
+          {pageRows.map((organization) => {
+            const pinnedHere = pinnedIds.includes(organization.id)
+            return (
+              <div key={organization.id} className="flex min-w-0 items-center gap-1 rounded-md pr-1 hover:bg-surface-hover">
+                <button
+                  type="button"
+                  disabled={organization.status !== 'active'}
+                  onClick={() => {
+                    setBrowsing(false)
+                    void choose(organization.id)
+                  }}
+                  className="flex min-w-0 flex-1 items-center gap-2.5 px-2 py-2 text-left disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <OrganizationMark organization={organization} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium" title={organization.name}>{organization.name}</span>
+                    <span className="block truncate text-xs text-text-muted">
+                      {organization.role}
+                      {organization.domain ? ` | ${organization.domain}` : ''}
+                      {organization.status !== 'active' && ` · ${organization.status}`}
+                    </span>
+                  </span>
+                  {organization.id === current?.id && <Check className="size-4 shrink-0 text-primary" aria-label="Current" />}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={pinnedHere}
+                  aria-label={pinnedHere ? `Unpin ${organization.name}` : `Pin ${organization.name}`}
+                  title={pinnedHere ? 'Shown in the menu' : 'Show in the menu'}
+                  onClick={() => togglePin(organization.id)}
+                  className={cn('grid size-8 shrink-0 place-items-center rounded-md text-text-muted hover:bg-surface hover:text-text', pinnedHere && 'text-primary')}
+                >
+                  <PinIcon className={cn('size-4', pinnedHere && 'fill-current')} />
+                </button>
+              </div>
+            )
+          })}
           {matches.length === 0 && <p className="px-2 py-3 text-sm text-text-muted">No organizations match.</p>}
         </div>
+        <Pagination
+          meta={{
+            current_page: currentPage,
+            last_page: lastPage,
+            total: matches.length,
+            from: matches.length === 0 ? null : pageStart + 1,
+            to: matches.length === 0 ? null : Math.min(pageStart + ORGANIZATION_PAGE_SIZE, matches.length),
+          }}
+          onPage={setPage}
+        />
       </Dialog>
       <CreateOrganizationDialog open={creating} onOpenChange={setCreating} />
       {current && <RenameOrganizationDialog open={renaming} onOpenChange={setRenaming} name={current.name} />}
       {current && <DeleteOrganizationDialog open={deleting} onOpenChange={setDeleting} name={current.name} />}
     </div>
+  )
+}
+
+function OrganizationMark({ organization }: { organization: OrganizationSummary }) {
+  if (organization.logo_url) {
+    return <img src={organization.logo_url} alt="" className="size-8 shrink-0 rounded-md object-cover" />
+  }
+
+  return (
+    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-subtle text-xs font-bold text-primary">
+      {organization.name.charAt(0) || 'D'}
+    </span>
   )
 }
 
