@@ -39,7 +39,7 @@ export function NotificationSettings() {
     <Card>
       <CardHeader title="Notifications" />
       <CardBody className="space-y-4">
-        <p className="text-sm text-slate-600 dark:text-slate-400">In-app notifications are always on. Choose which ones should also reach your inbox.</p>
+        <p className="text-sm text-slate-600 dark:text-slate-400">In-app notifications are always on. A task assigned to you is also emailed, unless you turn that one off. The other emails follow the inbox switch.</p>
         <label className="flex items-start gap-2.5">
           <Checkbox checked={email} onCheckedChange={setEmail} className="mt-0.5" />
           <span>
@@ -47,15 +47,19 @@ export function NotificationSettings() {
             <span className="block text-xs text-slate-500">Sent to {user.email}</span>
           </span>
         </label>
-        <ul className={`ml-6 space-y-2 ${email ? '' : 'pointer-events-none opacity-50'}`}>
-          {EMAIL_TYPES.map((type) => (
-            <li key={type.key}>
-              <label className="flex items-center gap-2 text-sm">
-                <Checkbox checked={types[type.key]} disabled={!email} onCheckedChange={(checked) => setTypes((t) => ({ ...t, [type.key]: checked }))} />
-                {type.label}
-              </label>
-            </li>
-          ))}
+        <ul className="ml-6 space-y-2">
+          {EMAIL_TYPES.map((type) => {
+            const always = type.key === 'task_assigned'
+            const enabled = always || email
+            return (
+              <li key={type.key} className={enabled ? '' : 'pointer-events-none opacity-50'}>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox checked={types[type.key]} disabled={!enabled} onCheckedChange={(checked) => setTypes((t) => ({ ...t, [type.key]: checked }))} />
+                  {type.label}
+                </label>
+              </li>
+            )
+          })}
         </ul>
         <div className="flex justify-end">
           <Button variant="primary" size="sm" loading={save.isPending} onClick={() => save.mutate()}>
