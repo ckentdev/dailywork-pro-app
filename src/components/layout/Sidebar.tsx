@@ -15,6 +15,7 @@ import {
   Bug,
   Calculator,
   Calendar,
+  Check,
   CheckSquare,
   ChevronsUpDown,
   Code2,
@@ -66,7 +67,7 @@ import { DropdownMenu, MenuItem, MenuLabel, MenuSeparator, Tooltip } from '@/com
 import { visibleNavigation } from '@/config/navigation'
 import { api, errorMessage } from '@/lib/api'
 import { getTheme, setTheme } from '@/lib/theme'
-import type { Activity as ActivityRecord, Dashboard, Paginated, Project, ProjectDetail } from '@/lib/types'
+import type { Activity as ActivityRecord, Dashboard, OrganizationSummary, Paginated, Project, ProjectDetail } from '@/lib/types'
 import { cn } from '@/lib/utils'
 import { useUnreadCount } from './Topbar'
 import { CreateOrganizationDialog, DeleteOrganizationDialog, RenameOrganizationDialog } from './CreateOrganizationDialog'
@@ -856,6 +857,8 @@ function ProjectNav({ project, internal, onNavigate, onBack }: { project: Projec
   )
 }
 
+const ORGANIZATION_MENU_LIMIT = 5
+
 function OrganizationSwitcher() {
   const session = useSession()
   const { can, switchOrganization } = useAuth()
@@ -863,9 +866,21 @@ function OrganizationSwitcher() {
   const [creating, setCreating] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [browsing, setBrowsing] = useState(false)
+  const [query, setQuery] = useState('')
   const current = session.current_organization
   const canManage = can('settings.manage')
   const isOwner = session.membership?.role.slug === 'owner'
+  const ordered = [
+    ...session.organizations.filter((organization) => organization.id === current?.id),
+    ...session.organizations.filter((organization) => organization.id !== current?.id),
+  ]
+  const visible = ordered.slice(0, ORGANIZATION_MENU_LIMIT)
+  const hiddenCount = ordered.length - visible.length
+  const needle = query.trim().toLowerCase()
+  const matches = needle
+    ? ordered.filter((organization) => [organization.name, organization.domain, organization.role].filter(Boolean).join(' ').toLowerCase().includes(needle))
+    : ordered
 
   const choose = async (id: number) => {
     if (id === current?.id) return
@@ -882,6 +897,7 @@ function OrganizationSwitcher() {
       <DropdownMenu
         align="start"
         className="w-60"
+        scroll={false}
         trigger={
           <button type="button" aria-label="Switch organization" title={[current?.name ?? 'Dailywork', session.membership?.role.name, current?.domain].filter(Boolean).join(' | ')} className="flex h-13 w-full min-w-0 items-center gap-2.5 overflow-hidden px-3 text-left hover:bg-surface-hover">
             {current?.logo_url ? (
@@ -901,16 +917,14 @@ function OrganizationSwitcher() {
         }
       >
         <MenuLabel>Organizations</MenuLabel>
-        {session.organizations.map((organization) => (
-          <MenuItem key={organization.id} onSelect={() => void choose(organization.id)} checked={organization.id === current?.id} disabled={organization.status !== 'active'}>
-            <span className="block truncate" title={organization.name}>{organization.name}</span>
-            <span className="block truncate text-xs text-text-muted" title={[organization.role, organization.domain].filter(Boolean).join(' | ')}>
-              {organization.role}
-              {organization.domain ? ` | ${organization.domain}` : ''}
-              {organization.status !== 'active' && ` · ${organization.status}`}
-            </span>
-          </MenuItem>
+        {visible.map((organization) => (
+          <OrganizationChoice key={organization.id} organization={organization} current={organization.id === current?.id} onSelect={() => void choose(organization.id)} />
         ))}
+        {hiddenCount > 0 && (
+          <MenuItem onSelect={() => { setQuery(''); setBrowsing(true) }}>
+            +{hiddenCount} more {hiddenCount === 1 ? 'organization' : 'organizations'}
+          </MenuItem>
+        )}
         <MenuSeparator />
         {canManage && current && (
           <MenuItem icon={<Pencil />} onSelect={() => setRenaming(true)}>
@@ -931,10 +945,56 @@ function OrganizationSwitcher() {
           </MenuItem>
         )}
       </DropdownMenu>
+      <Dialog
+        open={browsing}
+        onOpenChange={setBrowsing}
+        title="Organizations"
+        description={hiddenCount > 0 ? `${ordered.length} organizations` : undefined}
+      >
+        <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search organizations" autoFocus />
+        <div className="space-y-1">
+          {matches.map((organization) => (
+            <button
+              key={organization.id}
+              type="button"
+              disabled={organization.status !== 'active'}
+              onClick={() => {
+                setBrowsing(false)
+                void choose(organization.id)
+              }}
+              className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-2 text-left hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium" title={organization.name}>{organization.name}</span>
+                <span className="block truncate text-xs text-text-muted">
+                  {organization.role}
+                  {organization.domain ? ` | ${organization.domain}` : ''}
+                  {organization.status !== 'active' && ` · ${organization.status}`}
+                </span>
+              </span>
+              {organization.id === current?.id && <Check className="size-4 shrink-0 text-primary" aria-label="Current" />}
+            </button>
+          ))}
+          {matches.length === 0 && <p className="px-2 py-3 text-sm text-text-muted">No organizations match.</p>}
+        </div>
+      </Dialog>
       <CreateOrganizationDialog open={creating} onOpenChange={setCreating} />
       {current && <RenameOrganizationDialog open={renaming} onOpenChange={setRenaming} name={current.name} />}
       {current && <DeleteOrganizationDialog open={deleting} onOpenChange={setDeleting} name={current.name} />}
     </div>
+  )
+}
+
+function OrganizationChoice({ organization, current, onSelect }: { organization: OrganizationSummary; current: boolean; onSelect: () => void }) {
+  return (
+    <MenuItem onSelect={onSelect} checked={current} disabled={organization.status !== 'active'}>
+      <span className="block truncate" title={organization.name}>{organization.name}</span>
+      <span className="block truncate text-xs text-text-muted" title={[organization.role, organization.domain].filter(Boolean).join(' | ')}>
+        {organization.role}
+        {organization.domain ? ` | ${organization.domain}` : ''}
+        {organization.status !== 'active' && ` · ${organization.status}`}
+      </span>
+    </MenuItem>
   )
 }
 
