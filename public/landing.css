@@ -1611,6 +1611,18 @@ html.dark #seo-landing .moon {
   }
 }
 
+@media (max-width: 767px) {
+  #seo-landing input:not([type='range']):not([type='checkbox']):not([type='radio']),
+  #seo-landing select,
+  #seo-landing textarea,
+  #seo-landing button:not(.q),
+  #seo-landing .calc input[type='number'],
+  #seo-landing .calc select,
+  #seo-landing .calc .pre button {
+    font-size: 16px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #seo-landing,
   #seo-landing *,

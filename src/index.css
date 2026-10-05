@@ -304,3 +304,13 @@
     color: #10181b;
   }
 }
+
+/* iOS and Android zoom the page when a focused control is under 16px. */
+@media (max-width: 767px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']):not([type='file']):not([type='hidden']),
+  select,
+  textarea,
+  button {
+    font-size: 16px;
+  }
+}
