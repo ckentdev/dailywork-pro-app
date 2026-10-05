@@ -883,7 +883,7 @@ function OrganizationSwitcher() {
         align="start"
         className="w-60"
         trigger={
-          <button type="button" aria-label="Switch organization" title={[current?.name ?? 'Dailywork', session.membership?.role.name, window.location.hostname].filter(Boolean).join(' | ')} className="flex h-13 w-full min-w-0 items-center gap-2.5 overflow-hidden px-3 text-left hover:bg-surface-hover">
+          <button type="button" aria-label="Switch organization" title={[current?.name ?? 'Dailywork', session.membership?.role.name, current?.domain].filter(Boolean).join(' | ')} className="flex h-13 w-full min-w-0 items-center gap-2.5 overflow-hidden px-3 text-left hover:bg-surface-hover">
             {current?.logo_url ? (
               <img src={current.logo_url} alt="" className="size-8 shrink-0 rounded-md object-cover" />
             ) : (
@@ -893,7 +893,7 @@ function OrganizationSwitcher() {
               <span className="block truncate text-sm leading-tight font-semibold">{current?.name ?? 'Dailywork'}</span>
               <span className="block truncate text-xs text-text-muted">
                 {session.membership?.role.name}
-                {` | ${window.location.hostname}`}
+                {current?.domain ? ` | ${current.domain}` : ''}
               </span>
             </span>
             <ChevronsUpDown className="size-3.5 shrink-0 text-text-muted" aria-hidden />
@@ -904,9 +904,9 @@ function OrganizationSwitcher() {
         {session.organizations.map((organization) => (
           <MenuItem key={organization.id} onSelect={() => void choose(organization.id)} checked={organization.id === current?.id} disabled={organization.status !== 'active'}>
             <span className="block truncate" title={organization.name}>{organization.name}</span>
-            <span className="block truncate text-xs text-text-muted" title={`${organization.role ?? ''} | ${window.location.hostname}`}>
+            <span className="block truncate text-xs text-text-muted" title={[organization.role, organization.domain].filter(Boolean).join(' | ')}>
               {organization.role}
-              {` | ${window.location.hostname}`}
+              {organization.domain ? ` | ${organization.domain}` : ''}
               {organization.status !== 'active' && ` · ${organization.status}`}
             </span>
           </MenuItem>

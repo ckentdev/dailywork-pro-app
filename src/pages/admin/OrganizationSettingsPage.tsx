@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAuth } from '@/auth/AuthProvider'
+import { useAuth, useSession } from '@/auth/AuthProvider'
 import { Avatar } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,7 @@ interface Organization {
   id: number
   name: string
   slug: string
+  domain: string | null
   logo_url: string | null
   settings: { week_capacity_hours?: number | null; default_currency?: string | null } | null
   owner_id: number
@@ -32,16 +33,19 @@ export function OrganizationSettingsPage() {
   if (isLoading) return <PageLoader />
   if (error || !data) return <ErrorState error={error} onRetry={() => void refetch()} />
 
-  return <OrganizationSettings key={`${data.id}:${data.name}:${data.slug}:${data.logo_url ?? ''}`} organization={data} />
+  return <OrganizationSettings key={`${data.id}:${data.name}:${data.slug}:${data.domain ?? ''}:${data.logo_url ?? ''}`} organization={data} />
 }
 
 function OrganizationSettings({ organization }: { organization: Organization }) {
   const { can, refresh } = useAuth()
+  const session = useSession()
   const queryClient = useQueryClient()
   const canManage = can('settings.manage')
+  const isOwner = session.membership?.role.slug === 'owner'
   const { data: projectRoles = [] } = useProjectRoles()
   const { data: agents = [] } = useAiAgents()
   const [name, setName] = useState(organization.name)
+  const [domain, setDomain] = useState(organization.domain ?? '')
   const [capacity, setCapacity] = useState(String(organization.settings?.week_capacity_hours ?? 40))
   const [currency, setCurrency] = useState(organization.settings?.default_currency ?? 'USD')
   const fileRef = useRef<HTMLInputElement>(null)
@@ -61,7 +65,11 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
   })
 
   const save = useMutation({
-    mutationFn: () => api.patch('/organization', { name: name.trim(), settings: { week_capacity_hours: Number(capacity) || null, default_currency: currency.toUpperCase() } }),
+    mutationFn: () => api.patch('/organization', {
+      name: name.trim(),
+      ...(isOwner ? { domain: domain.trim() } : {}),
+      settings: { week_capacity_hours: Number(capacity) || null, default_currency: currency.toUpperCase() },
+    }),
     onSuccess: () => {
       toast.success('Organization settings saved')
       void queryClient.invalidateQueries({ queryKey: ['organization'] })
@@ -71,7 +79,7 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
     onError: (e) => toast.error(errorMessage(e)),
   })
 
-  const dirty = name !== organization.name || capacity !== String(organization.settings?.week_capacity_hours ?? 40) || currency !== (organization.settings?.default_currency ?? 'USD')
+  const dirty = name !== organization.name || (isOwner && domain.trim() !== (organization.domain ?? '')) || capacity !== String(organization.settings?.week_capacity_hours ?? 40) || currency !== (organization.settings?.default_currency ?? 'USD')
 
   return (
     <Page>
@@ -107,6 +115,9 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
               )}
             </div>
             <Field label="Organization name">{(id) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} disabled={!canManage} />}</Field>
+            <Field label="Domain" hint="Saved by the owner. Shown next to the role. Domain only, for example acme.com.">
+              {(id) => <Input id={id} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="acme.com" disabled={!isOwner} />}
+            </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Weekly capacity per person" hint="Hours; used for workload and overload warnings.">
                 {(id) => <Input id={id} type="number" min={1} max={80} value={capacity} onChange={(e) => setCapacity(e.target.value)} disabled={!canManage} />}
