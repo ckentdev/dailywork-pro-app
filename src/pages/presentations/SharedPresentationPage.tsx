@@ -3,6 +3,7 @@ import { ElementView, SlideSurface } from '@/components/presentations/ElementVie
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/form'
 import { api, errorMessage } from '@/lib/api'
+import { usePageDocumentTitle } from '@/lib/page-meta'
 import type { PresentationDocument } from '@/lib/presentation/model'
 import { useParams } from 'react-router-dom'
 
@@ -12,6 +13,7 @@ export function SharedPresentationPage() {
   const [deck, setDeck] = useState<{ name: string; document: PresentationDocument; allow_download: boolean } | null>(null)
   const [index, setIndex] = useState(0)
   const [error, setError] = useState('')
+  usePageDocumentTitle(deck?.name ?? 'Shared presentation')
 
   async function open() {
     try {

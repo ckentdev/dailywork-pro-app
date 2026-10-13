@@ -168,6 +168,45 @@ export const api = {
   putRaw: <T>(path: string, body: Blob, signal?: AbortSignal) => sendRaw<T>('PUT', path, body, signal),
 }
 
+/**
+ * End the server session without following Fortify's redirect.
+ * A followed redirect can drop the Set-Cookie that expires the session.
+ */
+export async function logoutRequest(): Promise<void> {
+  await postLogout(false)
+}
+
+async function postLogout(retried: boolean): Promise<void> {
+  await ensureCsrfCookie()
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
+  }
+  const xsrf = readCookie('XSRF-TOKEN')
+  if (xsrf) headers['X-XSRF-TOKEN'] = xsrf
+
+  const response = await fetch('/auth/logout', {
+    method: 'POST',
+    headers,
+    credentials: 'include',
+    redirect: 'manual',
+  })
+
+  if (response.status === 419 && !retried) {
+    await ensureCsrfCookie(true)
+    return postLogout(true)
+  }
+
+  // 204 is the JSON logout. 302 and an opaque redirect mean the browser kept the expiring cookies.
+  if (response.status === 204 || response.status === 302 || response.type === 'opaqueredirect' || response.status === 401) return
+
+  const contentType = response.headers.get('content-type') ?? ''
+  const data: unknown = response.status === 0 ? null : contentType.includes('application/json') ? await response.json() : await response.text()
+  const json = (typeof data === 'object' && data !== null ? data : {}) as { message?: string; errors?: Record<string, string[]> }
+  throw new ApiError(response.status, json.message || response.statusText || 'Request failed', json.errors ?? {}, data)
+}
+
 async function sendRaw<T>(method: string, path: string, body: Blob, signal?: AbortSignal, retried = false): Promise<T> {
   await ensureCsrfCookie()
   const headers: Record<string, string> = {
@@ -205,6 +244,7 @@ const MODEL_LABELS: Record<string, string> = {
   FileRecord: 'file',
   InvoiceTemplate: 'template',
   KbArticle: 'article',
+  LedgerEntry: 'transaction',
   MaintenancePlan: 'maintenance plan',
   ProjectModule: 'module',
   ShareLink: 'share link',

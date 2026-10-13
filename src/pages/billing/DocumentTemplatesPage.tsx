@@ -9,8 +9,10 @@ import { Card } from '@/components/ui/card'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
+import { MoneyInput } from '@/components/ui/money-input'
 import { Page, PageHeader, Table, Td, Th, Tr } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
+import { moneyDraft, parseMoney } from '@/lib/money'
 import type { DocumentTemplate, Resource } from '@/lib/types'
 import { CURRENCIES } from '@/pages/billing/invoice-document'
 
@@ -94,7 +96,7 @@ function TemplateDialog({ kind, template, onClose }: { kind: 'proposal' | 'contr
   const [name, setName] = useState(template?.name ?? '')
   const [title, setTitle] = useState(template?.title ?? '')
   const [currency, setCurrency] = useState(template?.currency ?? 'PHP')
-  const [value, setValue] = useState(template?.value === null || template?.value === undefined ? '' : String(template.value))
+  const [value, setValue] = useState(template?.value === null || template?.value === undefined ? '' : moneyDraft(Number(template.value)))
   const [notes, setNotes] = useState(template?.notes ?? '')
   const [sections, setSections] = useState<Section[]>(() => template?.sections?.length
     ? template.sections.map((section) => ({ id: crypto.randomUUID(), heading: section.heading, body: section.body }))
@@ -106,7 +108,7 @@ function TemplateDialog({ kind, template, onClose }: { kind: 'proposal' | 'contr
         name: name.trim(),
         title: title.trim() || null,
         currency,
-        value: kind === 'contract' && value.trim() !== '' ? Number(value) : null,
+        value: kind === 'contract' && value.trim() !== '' ? parseMoney(value) : null,
         notes: notes.trim() || null,
         sections: sections.map((section) => ({ heading: section.heading.trim(), body: section.body })),
       }
@@ -138,7 +140,7 @@ function TemplateDialog({ kind, template, onClose }: { kind: 'proposal' | 'contr
             </Select>
           </Field>
         </div>
-        {kind === 'contract' && <Field label="Value" optional><Input inputMode="decimal" value={value} onChange={(event) => setValue(event.target.value)} /></Field>}
+        {kind === 'contract' && <Field label="Value" optional><MoneyInput value={value} onChange={setValue} /></Field>}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <p className="text-label-md">Sections</p>

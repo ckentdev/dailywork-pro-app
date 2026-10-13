@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Upload } from 'lucide-react'
 import { useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSession } from '@/auth/AuthProvider'
 import { Avatar } from '@/components/ui/avatar'
+import { OrganizationLogo } from '@/components/ui/organization-logo'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardBody, CardHeader } from '@/components/ui/card'
@@ -47,7 +49,6 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
   const [name, setName] = useState(organization.name)
   const [domain, setDomain] = useState(organization.domain ?? '')
   const [capacity, setCapacity] = useState(String(organization.settings?.week_capacity_hours ?? 40))
-  const [currency, setCurrency] = useState(organization.settings?.default_currency ?? 'USD')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const uploadLogo = useMutation({
@@ -68,7 +69,7 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
     mutationFn: () => api.patch('/organization', {
       name: name.trim(),
       ...(isOwner ? { domain: domain.trim() } : {}),
-      settings: { week_capacity_hours: Number(capacity) || null, default_currency: currency.toUpperCase() },
+      settings: { week_capacity_hours: Number(capacity) || null },
     }),
     onSuccess: () => {
       toast.success('Organization settings saved')
@@ -79,7 +80,7 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
     onError: (e) => toast.error(errorMessage(e)),
   })
 
-  const dirty = name !== organization.name || (isOwner && domain.trim() !== (organization.domain ?? '')) || capacity !== String(organization.settings?.week_capacity_hours ?? 40) || currency !== (organization.settings?.default_currency ?? 'USD')
+  const dirty = name !== organization.name || (isOwner && domain.trim() !== (organization.domain ?? '')) || capacity !== String(organization.settings?.week_capacity_hours ?? 40)
 
   return (
     <Page>
@@ -89,11 +90,7 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
           <CardHeader title="General" />
           <CardBody className="space-y-3">
             <div className="flex items-center gap-4">
-              {organization.logo_url ? (
-                <img src={organization.logo_url} alt="" className="size-16 shrink-0 rounded-md object-cover" />
-              ) : (
-                <span className="grid size-16 shrink-0 place-items-center rounded-md bg-primary-subtle text-lg font-bold text-primary">{organization.name.charAt(0)}</span>
-              )}
+              <OrganizationLogo name={organization.name} src={organization.logo_url} className="size-16 text-lg" />
               {canManage && (
                 <div>
                   <input
@@ -118,14 +115,14 @@ function OrganizationSettings({ organization }: { organization: Organization }) 
             <Field label="Domain" hint="Saved by the owner. Shown next to the role. Domain only, for example acme.com.">
               {(id) => <Input id={id} value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="acme.com" disabled={!isOwner} />}
             </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <Field label="Weekly capacity per person" hint="Hours; used for workload and overload warnings.">
-                {(id) => <Input id={id} type="number" min={1} max={80} value={capacity} onChange={(e) => setCapacity(e.target.value)} disabled={!canManage} />}
-              </Field>
-              <Field label="Default currency" hint="ISO code, e.g. USD, EUR, PHP.">
-                {(id) => <Input id={id} value={currency} maxLength={3} onChange={(e) => setCurrency(e.target.value.toUpperCase())} disabled={!canManage} className="uppercase" />}
-              </Field>
-            </div>
+            <Field label="Weekly capacity per person" hint="Hours; used for workload and overload warnings.">
+              {(id) => <Input id={id} type="number" min={1} max={80} value={capacity} onChange={(e) => setCapacity(e.target.value)} disabled={!canManage} />}
+            </Field>
+            {can('billing.view') && !session.is_external && (
+              <p className="text-body-sm text-text-muted">
+                Currency, number format, the financial year, and tax are in <Link to="/billing/settings" className="text-primary hover:underline">Business settings</Link>.
+              </p>
+            )}
             {canManage && (
               <div className="flex justify-end">
                 <Button variant="primary" size="sm" disabled={!dirty || !name.trim()} loading={save.isPending} onClick={() => save.mutate()}>

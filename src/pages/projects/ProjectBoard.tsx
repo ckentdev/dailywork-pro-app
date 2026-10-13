@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useUi } from '@/components/layout/ui-context'
-import { ActorAvatar } from '@/components/ui/avatar'
+import { taskAssignees } from '@/components/tasks/AssigneePicker'
+import { AvatarStack } from '@/components/ui/avatar'
 import { PriorityIcon, StatusDot } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -212,7 +213,11 @@ function CardBody({ task, className }: { task: Task; className?: string }) {
         <PriorityIcon priority={task.priority} className="size-3" />
         {task.module && <span className="truncate">{task.module.name}</span>}
         {task.due_date && <span className={cn('ml-auto whitespace-nowrap', task.is_overdue && 'font-medium text-red-600')}>{dueLabel(task.due_date)}</span>}
-        {task.assignee && <ActorAvatar actor={task.assignee} size="xs" className={task.due_date ? '' : 'ml-auto'} />}
+        {taskAssignees(task).length > 0 && (
+          <span className={task.due_date ? '' : 'ml-auto'}>
+            <AvatarStack actors={taskAssignees(task)} size="xs" max={3} />
+          </span>
+        )}
       </div>
     </article>
   )

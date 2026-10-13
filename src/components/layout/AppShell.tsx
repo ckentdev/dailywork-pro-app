@@ -4,6 +4,8 @@ import { Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-
 import { useSession } from '@/auth/AuthProvider'
 import { AssistantRoot } from '@/components/assistant/assistant'
 import { PageLoader } from '@/components/ui/feedback'
+import { FloatingNotes } from '@/components/notes/StickyNotes'
+import { StickyNotesProvider } from '@/components/notes/sticky-notes-context'
 import { TaskDrawer } from '@/components/tasks/TaskDrawer'
 import { TaskFormDialog } from '@/components/tasks/TaskFormDialog'
 import { LogTimeDialog } from '@/components/time/LogTimeDialog'
@@ -11,7 +13,8 @@ import { useTimer } from '@/hooks/useTimer'
 import { CommandPalette } from './CommandPalette'
 import { MobileNav } from './MobileNav'
 import { PinProvider } from './pins'
-import { ContextNav, NavMenuProvider, WorkspaceRail } from './Sidebar'
+import { useRouteDocumentTitle } from '@/lib/page-meta'
+import { ContextNav, NavMenuProvider, WorkspaceRail, pageTitleForLocation } from './Sidebar'
 import { Topbar } from './Topbar'
 import { UiContext, type LogTimeDefaults, type NewTaskDefaults, type UiValue } from './ui-context'
 
@@ -30,6 +33,8 @@ export function AppShell() {
   const [navPath, setNavPath] = useState(pathname)
   const menuOpen = navOpen && navPath === pathname
   const [searchParams, setSearchParams] = useSearchParams()
+  const screen = pageTitleForLocation(pathname, searchParams.toString())
+  useRouteDocumentTitle(screen.label, screen.querySpecific)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [newTask, setNewTask] = useState<{ open: boolean; defaults?: NewTaskDefaults }>({ open: false })
   const [logTime, setLogTime] = useState<{ open: boolean; defaults?: LogTimeDefaults }>({ open: false })
@@ -40,11 +45,14 @@ export function AppShell() {
 
   const openTask = useCallback(
     (id: number) =>
-      setSearchParams((params) => {
-        params.set('task', String(id))
-        return params
-      }),
-    [setSearchParams],
+      setSearchParams(
+        (params) => {
+          params.set('task', String(id))
+          return params
+        },
+        { state: taskId && taskId !== id ? { fromTask: taskId } : null },
+      ),
+    [setSearchParams, taskId],
   )
 
   const closeTask = useCallback(
@@ -126,6 +134,7 @@ export function AppShell() {
     <AssistantRoot>
     <UiContext.Provider value={ui}>
       <PinProvider>
+      <StickyNotesProvider>
       <div className="flex h-dvh overflow-hidden bg-canvas">
         <NavMenuProvider>
           <WorkspaceRail />
@@ -152,7 +161,7 @@ export function AppShell() {
               }}
             />
           )}
-          <main className="min-h-0 flex-1 overflow-y-auto pb-16 min-[900px]:pb-0">
+          <main className="flex min-h-0 flex-1 flex-col overflow-y-auto pb-16 min-[900px]:pb-0">
             <Suspense fallback={<PageLoader />}>
               <Outlet />
             </Suspense>
@@ -164,6 +173,8 @@ export function AppShell() {
       {internal && <TaskFormDialog open={newTask.open} defaults={newTask.defaults} onOpenChange={(open) => setNewTask((s) => ({ ...s, open }))} />}
       {internal && <LogTimeDialog open={logTime.open} defaults={logTime.defaults} onOpenChange={(open) => setLogTime((s) => ({ ...s, open }))} />}
       <TaskDrawer taskId={taskId} onClose={closeTask} />
+      <FloatingNotes />
+      </StickyNotesProvider>
       </PinProvider>
     </UiContext.Provider>
     </AssistantRoot>

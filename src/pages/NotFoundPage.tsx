@@ -2,8 +2,10 @@ import { FileQuestion } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/feedback'
+import { usePageDocumentTitle } from '@/lib/page-meta'
 
 export function NotFoundPage() {
+  usePageDocumentTitle('Page not found')
   return (
     <EmptyState
       icon={FileQuestion}

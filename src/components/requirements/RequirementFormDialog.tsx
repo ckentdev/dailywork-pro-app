@@ -12,6 +12,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/form'
 import { useProjectOptions } from '@/hooks/useData'
 import { api, applyFormErrors, errorMessage } from '@/lib/api'
 import { PRIORITIES } from '@/lib/constants'
+import { requirementPath } from '@/lib/requirement-path'
 import type { Requirement, Resource } from '@/lib/types'
 
 const schema = z.object({
@@ -82,12 +83,12 @@ export function RequirementFormDialog({ open, onOpenChange, requirement, project
         ? api.patch<Resource<Requirement>>(`/requirements/${requirement.id}`, payload)
         : api.post<Resource<Requirement>>('/requirements', { ...payload, project_id: Number(values.project_id) })
     },
-    onSuccess: ({ data }) => {
+    onSuccess: ({ data }, values) => {
       void queryClient.invalidateQueries({ queryKey: ['requirements'] })
       void queryClient.invalidateQueries({ queryKey: ['requirement', data.id] })
       toast.success(editing ? 'Requirement updated' : `${data.key} created`)
       onOpenChange(false)
-      if (!editing) void navigate(`/requirements/${data.id}`)
+      if (!editing) void navigate(requirementPath(data.id, data.project?.id ?? Number(values.project_id)))
     },
     onError: (error) => {
       if (!applyFormErrors(error, setError)) toast.error(errorMessage(error))

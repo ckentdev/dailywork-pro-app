@@ -1,5 +1,21 @@
-import { useState, type HTMLAttributes, type ReactNode, type TdHTMLAttributes, type ThHTMLAttributes } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type ReactNode,
+  type TdHTMLAttributes,
+  type ThHTMLAttributes,
+} from 'react'
 import { PageBreadcrumbs } from '@/components/layout/breadcrumbs'
+import { headingText, usePageDocumentTitle } from '@/lib/page-meta'
+import { columnOf, sortTableBody, type SortDirection } from '@/lib/table-sort'
 import { cn } from '@/lib/utils'
 import { Button } from './button'
 
@@ -12,16 +28,20 @@ export function PageHeader({
   meta,
   actions,
   breadcrumbs,
+  documentTitle,
   compact = false,
   className,
 }: {
   title: ReactNode
+  /** Tab title when the heading is not plain text. */
+  documentTitle?: string
   meta?: ReactNode
   actions?: ReactNode
   breadcrumbs?: { label: string; to?: string }[]
   compact?: boolean
   className?: string
 }) {
+  usePageDocumentTitle(documentTitle ?? (typeof title === 'string' ? title : headingText(title)))
   return (
     <div className={cn(compact ? 'mb-3' : 'mb-4 md:mb-6', className)}>
       <PageBreadcrumbs crumbs={breadcrumbs} />
@@ -40,20 +60,89 @@ export function Toolbar({ className, children }: { className?: string; children:
   return <div className={cn('mb-3 flex flex-wrap items-center gap-3', className)}>{children}</div>
 }
 
-export function Table({ className, ...props }: HTMLAttributes<HTMLTableElement>) {
-  return (
-    <div className="overflow-x-auto rounded-lg">
-      <table className={cn('w-full border-collapse text-body-sm', className)} {...props} />
-    </div>
+type TableSort = { id: string; direction: SortDirection }
+
+const TableSortContext = createContext<{ sort: TableSort | null; toggle: (id: string) => void } | null>(null)
+
+/**
+ * Data table. Header cells with a text label sort the rows when clicked; pass `sortable={false}` for tables
+ * whose row order is meaningful (editors, comparison grids).
+ */
+export function Table({ className, sortable = true, ...props }: HTMLAttributes<HTMLTableElement> & { sortable?: boolean }) {
+  const ref = useRef<HTMLTableElement>(null)
+  const [sort, setSort] = useState<TableSort | null>(null)
+  const toggle = useCallback(
+    (id: string) => setSort((current) => (current?.id === id ? { id, direction: current.direction === 'asc' ? 'desc' : 'asc' } : { id, direction: 'asc' })),
+    [],
   )
+  const context = useMemo(() => ({ sort, toggle }), [sort, toggle])
+
+  useLayoutEffect(() => {
+    const table = ref.current
+    if (!table || !sort) return
+    const header = table.tHead?.querySelector<HTMLTableCellElement>(`[data-sort-id="${CSS.escape(sort.id)}"]`)
+    if (!header) return
+    const column = columnOf(header)
+    const observer = new MutationObserver(() => {
+      observer.disconnect()
+      apply()
+    })
+    const apply = () => {
+      for (const body of Array.from(table.tBodies)) {
+        sortTableBody(body, column, sort.direction)
+        observer.observe(body, { childList: true })
+      }
+    }
+    apply()
+    return () => observer.disconnect()
+  })
+
+  const table = <table ref={ref} className={cn('w-full border-collapse text-body-sm', className)} {...props} />
+  return <div className="overflow-x-auto rounded-lg">{sortable ? <TableSortContext.Provider value={context}>{table}</TableSortContext.Provider> : table}</div>
 }
 
-export function Th({ className, ...props }: ThHTMLAttributes<HTMLTableCellElement>) {
+function plainLabel(children: ReactNode): string | null {
+  const parts = Array.isArray(children) ? children : [children]
+  if (!parts.every((part) => typeof part === 'string' || typeof part === 'number')) return null
+  const label = parts.join('').trim()
+  return label && !/^actions?$/i.test(label) ? label : null
+}
+
+export function Th({ className, children, sortable, ...props }: ThHTMLAttributes<HTMLTableCellElement> & { sortable?: boolean }) {
+  const context = useContext(TableSortContext)
+  const id = useId()
+  const label = plainLabel(children) ?? props['aria-label'] ?? null
+  const enabled = Boolean(context) && (sortable ?? plainLabel(children) !== null) && (props.colSpan ?? 1) <= 1
+  const direction = context?.sort?.id === id ? context.sort.direction : null
+  const SortIcon = direction === 'asc' ? ArrowUp : direction === 'desc' ? ArrowDown : ArrowUpDown
+
   return (
     <th
       className={cn('sticky top-0 z-10 border-b border-border bg-surface px-3 py-2 text-left text-label-md whitespace-nowrap text-text-muted', className)}
+      aria-sort={enabled ? (direction === 'asc' ? 'ascending' : direction === 'desc' ? 'descending' : 'none') : undefined}
+      data-sort-id={enabled ? id : undefined}
       {...props}
-    />
+    >
+      {enabled ? (
+        <button
+          type="button"
+          onClick={() => context!.toggle(id)}
+          title={label ? `Sort by ${label}` : 'Sort'}
+          className={cn(
+            'group/sort -mx-1 inline-flex max-w-full items-center gap-1 rounded-sm px-1 align-middle whitespace-nowrap hover:text-text focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
+            direction && 'text-text',
+          )}
+        >
+          {children ?? (label && <span className="sr-only">{label}</span>)}
+          <SortIcon
+            className={cn('size-3.5 shrink-0', direction ? 'text-primary' : 'opacity-35 group-hover/sort:opacity-80 group-focus-visible/sort:opacity-80')}
+            aria-hidden
+          />
+        </button>
+      ) : (
+        children
+      )}
+    </th>
   )
 }
 

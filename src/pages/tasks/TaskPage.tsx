@@ -17,6 +17,7 @@ export function TaskPage() {
         breadcrumbs={[
           { label: 'Tasks', to: '/tasks' },
           ...(task?.project ? [{ label: task.project.name, to: `/projects/${task.project.id}/tasks` }] : []),
+          ...(task?.parent ? [{ label: task.parent.key, to: `/tasks/${task.parent.id}` }] : []),
           { label: task?.key ?? '…' },
         ]}
       />

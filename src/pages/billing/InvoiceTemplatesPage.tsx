@@ -8,8 +8,10 @@ import { Card } from '@/components/ui/card'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
+import { MoneyInput } from '@/components/ui/money-input'
 import { Page, PageHeader, Table, Td, Th, Tr } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
+import { moneyDraft, moneyPlaceholder, parseMoney, sanitizeMoneyInput } from '@/lib/money'
 import type { InvoiceTemplate, Resource } from '@/lib/types'
 import { CURRENCIES, type DiscountKind } from '@/pages/billing/invoice-document'
 
@@ -22,7 +24,7 @@ function blankLine(): DraftLine {
 function linesFrom(template?: InvoiceTemplate): DraftLine[] {
   const items = template?.items ?? []
   if (items.length === 0) return [blankLine()]
-  return items.map((item) => ({ id: crypto.randomUUID(), description: item.description, quantity: String(Number(item.quantity)), price: String(Number(item.unit_price)) }))
+  return items.map((item) => ({ id: crypto.randomUUID(), description: item.description, quantity: String(Number(item.quantity)), price: moneyDraft(Number(item.unit_price)) }))
 }
 
 export function InvoiceTemplatesPage() {
@@ -93,7 +95,7 @@ function TemplateDialog({ template, onClose }: { template?: InvoiceTemplate; onC
   const [currency, setCurrency] = useState(template?.currency ?? 'PHP')
   const [tax, setTax] = useState(String(Number(template?.tax_percent ?? 0)))
   const [kind, setKind] = useState<DiscountKind>(template?.discount_kind ?? 'none')
-  const [value, setValue] = useState(String(Number(template?.discount_value ?? 0)))
+  const [value, setValue] = useState(template?.discount_kind === 'amount' ? moneyDraft(Number(template.discount_value ?? 0)) : String(Number(template?.discount_value ?? 0)))
   const [label, setLabel] = useState(template?.discount_label ?? 'Discount')
   const [notes, setNotes] = useState(template?.notes ?? '')
   const [lines, setLines] = useState<DraftLine[]>(() => linesFrom(template))
@@ -102,14 +104,14 @@ function TemplateDialog({ template, onClose }: { template?: InvoiceTemplate; onC
       const items = lines.flatMap((line) => {
         const description = line.description.trim()
         if (!description) return []
-        return [{ description, quantity: Number(line.quantity || 0), unit_price: line.price.trim() === '' ? 0 : Number(line.price) }]
+        return [{ description, quantity: Number(line.quantity || 0), unit_price: line.price.trim() === '' ? 0 : (parseMoney(line.price) ?? Number.NaN) }]
       })
       const body = {
         name: name.trim(),
         currency,
         tax_percent: tax.trim() === '' ? 0 : Number(tax),
         discount_kind: kind,
-        discount_value: value.trim() === '' ? 0 : Number(value),
+        discount_value: value.trim() === '' ? 0 : (kind === 'amount' ? (parseMoney(value) ?? 0) : Number(value)),
         discount_label: kind === 'none' ? null : label.trim() || (kind === 'amount' ? 'Less' : 'Discount'),
         notes: notes.trim() || null,
         items,
@@ -154,7 +156,11 @@ function TemplateDialog({ template, onClose }: { template?: InvoiceTemplate; onC
               <option value="amount">Less</option>
             </Select>
           </Field>
-          <Field label={kind === 'percent' ? 'Percent' : 'Amount'} optional><Input inputMode="decimal" value={value} disabled={kind === 'none'} onChange={(event) => setValue(event.target.value)} /></Field>
+          <Field label={kind === 'percent' ? 'Percent' : 'Amount'} optional>
+            {kind === 'amount'
+              ? <MoneyInput value={value} onChange={setValue} />
+              : <Input inputMode="decimal" value={value} disabled={kind === 'none'} placeholder="0" onChange={(event) => setValue(event.target.value)} />}
+          </Field>
           <Field label="Label" optional><Input value={label} disabled={kind === 'none'} onChange={(event) => setLabel(event.target.value)} /></Field>
         </div>
         <div className="space-y-2">
@@ -163,7 +169,7 @@ function TemplateDialog({ template, onClose }: { template?: InvoiceTemplate; onC
             <div key={line.id} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_2.25rem]">
               <Input value={line.description} placeholder="Description" aria-label="Description" onChange={(event) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, description: event.target.value } : item))} />
               <Input inputMode="decimal" value={line.quantity} aria-label="Quantity" onChange={(event) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, quantity: event.target.value } : item))} />
-              <Input inputMode="decimal" value={line.price} placeholder="0.00" aria-label="Price" onChange={(event) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, price: event.target.value } : item))} />
+              <Input inputMode="decimal" value={line.price} placeholder={moneyPlaceholder()} aria-label="Price" onChange={(event) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, price: sanitizeMoneyInput(event.target.value) } : item))} />
               <Button size="icon" aria-label="Remove line" onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))}><Trash2 /></Button>
             </div>
           ))}

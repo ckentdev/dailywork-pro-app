@@ -24,6 +24,8 @@ import { CommentThread } from '@/components/comments/CommentThread'
 import { Attachments } from '@/components/files/Attachments'
 import { RelatedDiagrams } from '@/components/diagrams/RelatedDiagrams'
 import { IssueFormDialog } from '@/components/issues/IssueFormDialog'
+import { AssigneePicker, AssigneeSummary, actorKey, taskAssignees } from './AssigneePicker'
+import { RequirementLinks } from './RequirementLinks'
 import { TaskStatusMenu } from './TaskStatusMenu'
 
 export function useTask(taskId: number | null) {
@@ -53,6 +55,7 @@ function TaskDetailBody({ task, onDeleted }: { task: Task; onDeleted?: () => voi
   const [title, setTitle] = useState(task.title)
   const [editingDescription, setEditingDescription] = useState(false)
   const [description, setDescription] = useState(task.description ?? '')
+  const [panel, setPanel] = useState('details')
   const [tab, setTab] = useState('comments')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [reportingBug, setReportingBug] = useState(false)
@@ -187,9 +190,28 @@ function TaskDetailBody({ task, onDeleted }: { task: Task; onDeleted?: () => voi
         )}
       </div>
 
+      <TaskViewTabs
+        value={panel}
+        onChange={setPanel}
+        requirementCount={task.requirement_links?.length ?? 0}
+      />
+
+      {panel === 'requirements' ? (
+        <div className="px-5 py-4">
+          <RequirementLinks task={task} heading={false} />
+        </div>
+      ) : (
+      <>
       <div className="grid gap-x-6 gap-y-2.5 border-y border-slate-200 bg-slate-50/60 px-5 py-3 text-sm sm:grid-cols-2 dark:border-slate-800 dark:bg-slate-900/40">
-        <Property label="Assignee">
-          {canAssign ? <AssigneeSelect task={task} onChange={(assignee) => save({ assignee })} /> : <ActorName actor={task.assignee} />}
+        <Property label="Assignees">
+          {canAssign ? (
+            <TaskAssigneePicker task={task} onChange={(assignees) => save({ assignees })} />
+          ) : (
+            <span className="flex min-w-0 items-center gap-2">
+              <AssigneeSummary actors={taskAssignees(task)} />
+              {canEdit && internal && <SelfAssignButton task={task} userId={session.user.id} onChange={(assignees) => save({ assignees })} />}
+            </span>
+          )}
         </Property>
         <Property label="Priority">
           {canEdit ? (
@@ -394,6 +416,8 @@ function TaskDetailBody({ task, onDeleted }: { task: Task; onDeleted?: () => voi
           </div>
         </section>
       </div>
+      </>
+      )}
 
       {canReportBug && <IssueFormDialog open={reportingBug} onOpenChange={setReportingBug} defaults={{ projectId: task.project?.id, taskId: task.id }} />}
       <ConfirmDialog
@@ -416,6 +440,43 @@ function TaskDetailBody({ task, onDeleted }: { task: Task; onDeleted?: () => voi
   )
 }
 
+function TaskViewTabs({ value, onChange, requirementCount }: { value: string; onChange: (value: string) => void; requirementCount: number }) {
+  const tabs = [
+    { value: 'details', label: 'Details', count: 0 },
+    { value: 'requirements', label: 'Requirements', count: requirementCount },
+  ]
+
+  return (
+    <div className="flex items-center gap-3 border-y border-border bg-canvas px-5 py-2.5">
+      <span className="h-px min-w-6 flex-1 bg-border" aria-hidden />
+      <div role="tablist" aria-label="Task sections" className="inline-flex shrink-0 rounded-lg border border-border bg-surface p-1">
+        {tabs.map((item) => {
+          const active = value === item.value
+          return (
+            <button
+              key={item.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => onChange(item.value)}
+              className={cn(
+                'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors',
+                active ? 'bg-primary text-on-primary' : 'text-text-muted hover:bg-surface-hover hover:text-text',
+              )}
+            >
+              {item.label}
+              {item.count > 0 && (
+                <span className={cn('rounded-full px-1.5 text-xs tabular-nums', active ? 'bg-white/20' : 'bg-primary-subtle text-primary')}>{item.count}</span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      <span className="h-px min-w-6 flex-1 bg-border" aria-hidden />
+    </div>
+  )
+}
+
 function Property({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <div className={cn('grid grid-cols-[96px_1fr] items-center gap-2', className)}>
@@ -425,21 +486,26 @@ function Property({ label, children, className }: { label: string; children: Rea
   )
 }
 
-function AssigneeSelect({ task, onChange }: { task: Task; onChange: (assignee: string | null) => void }) {
+function TaskAssigneePicker({ task, onChange }: { task: Task; onChange: (assignees: string[]) => void }) {
   const { data: members = [] } = useProjectMembers(task.project?.id)
-  const current = task.assignee ? `${task.assignee.type}:${task.assignee.id}` : ''
-  const options = members.filter((m) => m.member)
+  const current = taskAssignees(task)
+  const options = members
+    .filter((m) => m.member)
+    .map((m) => ({
+      actor: m.member!,
+      hint: m.member!.type === 'ai_agent' ? 'AI agent' : m.workload ? `${m.workload.week_hours}h / ${m.workload.capacity_hours}h this week` : undefined,
+    }))
+  return <AssigneePicker value={current.map(actorKey)} selected={current} options={options} onChange={onChange} className="h-7 px-2" />
+}
+
+function SelfAssignButton({ task, userId, onChange }: { task: Task; userId: number; onChange: (assignees: string[]) => void }) {
+  const keys = taskAssignees(task).map(actorKey)
+  const me = `user:${userId}`
+  const joined = keys.includes(me)
   return (
-    <Select value={current} onChange={(e) => onChange(e.target.value || null)} className="h-7">
-      <option value="">Unassigned</option>
-      {task.assignee && !options.some((m) => `${m.member!.type}:${m.member!.id}` === current) && <option value={current}>{task.assignee.name}</option>}
-      {options.map((m) => (
-        <option key={m.id} value={`${m.member!.type}:${m.member!.id}`}>
-          {m.member!.name}
-          {m.member!.type === 'ai_agent' ? ' (AI agent)' : m.workload ? ` · ${m.workload.week_hours}h/${m.workload.capacity_hours}h` : ''}
-        </option>
-      ))}
-    </Select>
+    <button type="button" className="shrink-0 text-xs font-medium text-primary hover:underline" onClick={() => onChange(joined ? keys.filter((key) => key !== me) : [...keys, me])}>
+      {joined ? 'Remove me' : 'Assign me'}
+    </button>
   )
 }
 
@@ -477,7 +543,7 @@ export function TaskSummaryList({ items, onOpen, empty, onRemove }: { items: Arr
           <button type="button" className={cn('min-w-0 flex-1 truncate text-left hover:underline', ['completed', 'deployed'].includes(item.status) && 'text-slate-400 line-through')} onClick={() => onOpen(item.id)}>
             {item.title}
           </button>
-          {item.assignee && <ActorName actor={item.assignee} />}
+          {taskAssignees(item).length > 0 && <AssigneeSummary actors={taskAssignees(item)} />}
           {onRemove && (
             <button type="button" className="text-slate-400 opacity-0 group-hover:opacity-100 hover:text-red-600" onClick={() => onRemove(item.id)} aria-label={`Remove ${item.key}`}>
               <X className="size-3.5" />

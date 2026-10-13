@@ -7,7 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardHeader } from '@/components/ui/card'
 import { ErrorState } from '@/components/ui/feedback'
 import { Field, Input, Select } from '@/components/ui/form'
+import { MoneyInput } from '@/components/ui/money-input'
 import { Page, PageHeader, Table, Td, Th, Tr } from '@/components/ui/page'
+import { parseMoney } from '@/lib/money'
 import { formatDate } from '@/lib/utils'
 import { CURRENCIES } from '@/pages/billing/invoice-document'
 
@@ -176,7 +178,7 @@ export function CurrencyPage() {
     staleTime: 6 * 60 * 60_000,
   })
 
-  const quantity = Number(amount.replace(/,/g, ''))
+  const quantity = parseMoney(amount) ?? Number.NaN
   const safeAmount = Number.isFinite(quantity) ? quantity : 0
   const rate = quote(latest.data, from, to)
   const converted = rate == null ? null : safeAmount * rate
@@ -220,7 +222,7 @@ export function CurrencyPage() {
             <CardHeader className="min-h-0 px-4 py-3" title="Convert" meta={latest.isFetching && latest.data ? 'Updating' : latest.data ? 'Live' : undefined} />
             <div className="px-4 pb-4">
               <Field label="Amount">
-                <Input className="!h-[52px] !text-[22px] !font-semibold" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+                <MoneyInput className="!h-[52px] !text-[22px] !font-semibold" value={amount} onChange={setAmount} />
               </Field>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {QUICK.map((value) => (

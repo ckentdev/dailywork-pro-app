@@ -11,9 +11,11 @@ import { Card, CardHeader } from '@/components/ui/card'
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog'
 import { ErrorState, PageLoader } from '@/components/ui/feedback'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
+import { MoneyInput } from '@/components/ui/money-input'
 import { DropdownMenu, MenuItem } from '@/components/ui/menu'
 import { Page, PageHeader } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
+import { moneyDraft, moneyPlaceholder, parseMoney, sanitizeMoneyInput } from '@/lib/money'
 import type { Invoice, LineItem, Resource, Tone } from '@/lib/types'
 import { cn, formatDate, formatMoney, humanize } from '@/lib/utils'
 import { CURRENCIES, discountCaption, downloadInvoice, invoiceMath, InvoiceSheet, roundMoney, type DiscountKind, type InvoiceView } from '@/pages/billing/invoice-document'
@@ -46,15 +48,23 @@ function toLines(items: LineItem[] | null | undefined): EditorLine[] {
     id: item.id,
     description: item.description,
     quantity: String(Number(item.quantity)),
-    price: String(Number(item.unit_price)),
+    price: moneyDraft(Number(item.unit_price)),
   }))
   return lines.length > 0 ? lines : [blankLine()]
 }
 
+function readDiscount(raw: string, kind: DiscountKind): number {
+  if (raw.trim() === '') return 0
+  if (kind === 'amount') return parseMoney(raw) ?? Number.NaN
+  const value = Number(raw)
+  return Number.isFinite(value) ? value : Number.NaN
+}
+
 function lineNumbers(line: EditorLine) {
   const quantity = Number(line.quantity)
-  const price = line.price.trim() === '' ? 0 : Number(line.price)
-  if (!Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(price) || price < 0) return null
+  const parsed = line.price.trim() === '' ? 0 : parseMoney(line.price)
+  if (parsed === null || !Number.isFinite(quantity) || quantity < 0 || parsed < 0) return null
+  const price = parsed
   return { quantity, price }
 }
 
@@ -127,7 +137,7 @@ export function InvoicePage() {
       notes: data.notes ?? '',
       currency: data.currency || 'PHP',
       discountKind: data.discount_kind ?? 'none',
-      discountValue: String(Number(data.discount_value ?? 0)),
+      discountValue: data.discount_kind === 'amount' ? moneyDraft(Number(data.discount_value ?? 0)) : String(Number(data.discount_value ?? 0)),
       discountLabel: data.discount_label || (data.discount_kind === 'amount' ? 'Less' : 'Discount'),
     })
   }
@@ -196,7 +206,7 @@ export function InvoicePage() {
     window.clearTimeout(detailTimer.current)
     detailTimer.current = window.setTimeout(() => {
       const tax = next.tax.trim() === '' ? 0 : Number(next.tax)
-      const discountValue = next.discountValue.trim() === '' ? 0 : Number(next.discountValue)
+      const discountValue = readDiscount(next.discountValue, next.discountKind)
       if (!Number.isFinite(tax) || tax < 0 || tax > 100) return
       if (!Number.isFinite(discountValue) || discountValue < 0 || (next.discountKind === 'percent' && discountValue > 100)) return
       const seq = ++detailSeq.current
@@ -222,7 +232,7 @@ export function InvoicePage() {
       const items = savable(editor?.lines ?? [])
       if (!items?.length) throw new Error('Add at least one line before sending.')
       const tax = editor?.tax.trim() === '' ? 0 : Number(editor?.tax)
-      const discountValue = editor?.discountValue.trim() === '' ? 0 : Number(editor?.discountValue)
+      const discountValue = editor ? readDiscount(editor.discountValue, editor.discountKind) : Number.NaN
       if (!Number.isFinite(tax) || tax < 0 || tax > 100) throw new Error('Tax must be between 0 and 100.')
       if (!editor || !Number.isFinite(discountValue) || discountValue < 0 || (editor.discountKind === 'percent' && discountValue > 100)) throw new Error('Check the discount or less amount.')
       await api.patch(`/invoices/${id}`, {
@@ -253,7 +263,7 @@ export function InvoicePage() {
   const currency = editable && editor ? editor.currency : data.currency
   const taxPercent = editable && editor ? (editor.tax.trim() === '' ? 0 : Number(editor.tax)) : Number(data.tax_percent ?? 0)
   const discountKind: DiscountKind = editable && editor ? editor.discountKind : (data.discount_kind ?? 'none')
-  const discountValue = editable && editor ? Number(editor.discountValue || 0) : Number(data.discount_value ?? 0)
+  const discountValue = editable && editor ? readDiscount(editor.discountValue, editor.discountKind) : Number(data.discount_value ?? 0)
   const discountLabel = discountCaption(discountKind, editable && editor ? editor.discountLabel : (data.discount_label ?? ''), discountValue)
   const subtotal = roundMoney(lines.reduce((sum, line) => sum + (lineAmount(line) ?? 0), 0))
   const math = invoiceMath(subtotal, taxPercent, discountKind, discountValue)
@@ -407,10 +417,10 @@ export function InvoicePage() {
                       <Input
                         inputMode="decimal"
                         value={line.price}
-                        placeholder="0.00"
+                        placeholder={moneyPlaceholder()}
                         aria-invalid={numbers === null}
                         aria-label="Price"
-                        onChange={(event) => changeLine(line.key, { price: event.target.value })}
+                        onChange={(event) => changeLine(line.key, { price: sanitizeMoneyInput(event.target.value) })}
                         onKeyDown={(event) => {
                           if (event.key === 'Enter' && index === lines.length - 1) {
                             event.preventDefault()
@@ -493,8 +503,9 @@ export function InvoicePage() {
                       </Select>
                     </Field>
                     <Field label={editor.discountKind === 'percent' ? 'Percent' : 'Amount'} optional>
-                      <Input inputMode="decimal" value={editor.discountValue} disabled={editor.discountKind === 'none'} aria-label="Discount value" onChange={(event) => {
-                        const next = { ...editor, discountValue: event.target.value }
+                      <Input inputMode="decimal" value={editor.discountValue} disabled={editor.discountKind === 'none'} placeholder={editor.discountKind === 'amount' ? moneyPlaceholder() : '0'} aria-label="Discount value" onChange={(event) => {
+                        const discountValue = editor.discountKind === 'amount' ? sanitizeMoneyInput(event.target.value) : event.target.value
+                        const next = { ...editor, discountValue }
                         setEditor(next)
                         queueDetails(next)
                       }} />
@@ -606,33 +617,36 @@ function SummaryRow({ label, value, strong = false }: { label: ReactNode; value:
 function CollectDialog({ invoiceId, onClose, onDone }: { invoiceId: number; onClose: () => void; onDone: (invoice: Invoice) => void }) {
   const [rate, setRate] = useState('')
   const save = useMutation({
-    mutationFn: () => api.post<{ data: Invoice }>(`/invoices/${invoiceId}/collect`, rate ? { rate: Number(rate) } : {}),
+    mutationFn: () => {
+      const parsed = parseMoney(rate)
+      return api.post<{ data: Invoice }>(`/invoices/${invoiceId}/collect`, parsed === null ? {} : { rate: parsed })
+    },
     onSuccess: (body) => { toast.success('Unbilled time added'); onDone(body.data); onClose() },
     onError: (e) => toast.error(errorMessage(e)),
   })
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()} title="Collect unbilled time" description="Finished billable time that is not already on an invoice." footer={<Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>Add lines</Button>}>
       <Field label="Hourly rate" optional hint="Used when the project has no rate.">
-        <Input inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
+        <MoneyInput value={rate} onChange={setRate} />
       </Field>
     </Dialog>
   )
 }
 
 function PaymentDialog({ invoiceId, balance, onClose, onDone }: { invoiceId: number; balance: number; onClose: () => void; onDone: () => void }) {
-  const [amount, setAmount] = useState(String(Math.max(balance, 0)))
+  const [amount, setAmount] = useState(moneyDraft(Math.max(balance, 0)))
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [method, setMethod] = useState('bank')
   const [reference, setReference] = useState('')
   const save = useMutation({
-    mutationFn: () => api.post(`/invoices/${invoiceId}/payments`, { amount: Number(amount), paid_at: date, method, reference: reference || null }),
+    mutationFn: () => api.post(`/invoices/${invoiceId}/payments`, { amount: parseMoney(amount), paid_at: date, method, reference: reference || null }),
     onSuccess: () => { toast.success('Payment recorded'); onDone(); onClose() },
     onError: (e) => toast.error(errorMessage(e)),
   })
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title="Record payment" description="This records money received. It does not charge a card." footer={<Button variant="primary" disabled={save.isPending} onClick={() => save.mutate()}>Record</Button>}>
+    <Dialog open onOpenChange={(open) => !open && onClose()} title="Record payment" description="This records money received. It does not charge a card." footer={<Button variant="primary" disabled={(parseMoney(amount) ?? 0) <= 0 || save.isPending} onClick={() => save.mutate()}>Record</Button>}>
       <div className="space-y-3">
-        <Field label="Amount"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="Amount"><MoneyInput value={amount} onChange={setAmount} /></Field>
         <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="Method" optional><Input value={method} onChange={(e) => setMethod(e.target.value)} /></Field>
         <Field label="Reference" optional><Input value={reference} onChange={(e) => setReference(e.target.value)} /></Field>

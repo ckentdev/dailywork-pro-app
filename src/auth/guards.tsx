@@ -4,7 +4,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom'
 import { CreateOrganizationDialog } from '@/components/layout/CreateOrganizationDialog'
 import { Button } from '@/components/ui/button'
 import { EmptyState, PageLoader } from '@/components/ui/feedback'
-import { applyAppMeta, applyHomeMeta } from '@/lib/page-meta'
+import { applyAppMeta, applyHomeMeta, usePageDocumentTitle } from '@/lib/page-meta'
 import { syncStatusBar } from '@/lib/theme'
 import { useAuth } from './AuthProvider'
 
@@ -57,6 +57,7 @@ export function Gate({ permissions, internalOnly, children }: { permissions?: st
 
 function NoOrganization() {
   const { session, logout } = useAuth()
+  usePageDocumentTitle('No active organization')
   const [creating, setCreating] = useState(false)
   const suspended = session?.organizations.filter((organization) => organization.status !== 'active') ?? []
 

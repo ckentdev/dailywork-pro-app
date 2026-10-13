@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api, ApiError, errorMessage } from '@/lib/api'
+import { usePageDocumentTitle } from '@/lib/page-meta'
 
 const exchanges = new Map<string, Promise<{ return_to: string }>>()
 
@@ -18,6 +19,7 @@ export function FigmaCallbackPage() {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const [message, setMessage] = useState('Connecting Figma...')
+  usePageDocumentTitle('Connecting Figma')
 
   useEffect(() => {
     const code = params.get('code')

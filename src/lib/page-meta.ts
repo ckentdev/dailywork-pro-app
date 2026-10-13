@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useRef, type ReactNode, isValidElement } from 'react'
 
 const ORIGIN = 'https://dailywork.pro'
 
@@ -47,9 +47,66 @@ export function applyHomeMeta() {
   meta('name', 'twitter:description', HOME.twitter)
 }
 
+export const APP_TITLE = 'Dailywork'
+
+/** Tab title is the app name, then the current page. */
+export function formatDocumentTitle(page?: string | null): string {
+  const name = page?.replace(/\s+/g, ' ').trim()
+  if (!name || name === APP_TITLE) return APP_TITLE
+  if (name.startsWith(`${APP_TITLE} — `)) return name
+  const suffix = ` — ${APP_TITLE}`
+  const stripped = name.endsWith(suffix) ? name.slice(0, -suffix.length).trim() : name
+  return stripped ? `${APP_TITLE} — ${stripped}` : APP_TITLE
+}
+
+const headings: { id: number; text: string }[] = []
+let nextHeadingId = 0
+let routeLabel = APP_TITLE
+let routeQuerySpecific = false
+
+function publishDocumentTitle() {
+  const heading = headings.reduce<{ id: number; text: string } | null>((best, item) => (!best || item.id > best.id ? item : best), null)
+  const page = routeQuerySpecific ? routeLabel : (heading?.text ?? routeLabel)
+  document.title = formatDocumentTitle(page)
+}
+
+/** Names the screen from the address. A query-specific name wins over the page heading. */
+export function useRouteDocumentTitle(label: string, querySpecific: boolean) {
+  useLayoutEffect(() => {
+    routeLabel = label
+    routeQuerySpecific = querySpecific
+    publishDocumentTitle()
+  }, [label, querySpecific])
+}
+
+/** Adds this page's heading to the tab title. A heading inside another page replaces the outer one. */
+export function usePageDocumentTitle(title: string) {
+  const id = useRef(0)
+  if (id.current === 0) id.current = ++nextHeadingId
+  const text = title.replace(/\s+/g, ' ').trim()
+  useLayoutEffect(() => {
+    if (!text) return
+    const entry = { id: id.current, text }
+    headings.push(entry)
+    publishDocumentTitle()
+    return () => {
+      const index = headings.findIndex((item) => item.id === entry.id)
+      if (index >= 0) headings.splice(index, 1)
+      publishDocumentTitle()
+    }
+  }, [text])
+}
+
+export function headingText(node: ReactNode): string {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(headingText).join(' ')
+  if (isValidElement<{ children?: ReactNode }>(node)) return headingText(node.props.children)
+  return ''
+}
+
 /** Keeps a signed-in screen out of search results. */
 export function applyAppMeta() {
-  document.title = 'Dailywork'
   meta('name', 'robots', 'noindex, nofollow')
 }
 
@@ -60,7 +117,7 @@ export function applyAppMeta() {
 export function usePageMeta({ title, description, path, index = true }: { title: string; description: string; path: string; index?: boolean }) {
   useEffect(() => {
     const url = index ? `${ORIGIN}${path}` : `${ORIGIN}/`
-    document.title = title
+    document.title = formatDocumentTitle(title)
     meta('name', 'description', description)
     meta('name', 'robots', index ? HOME.robots : 'noindex, nofollow')
     link('canonical', url)

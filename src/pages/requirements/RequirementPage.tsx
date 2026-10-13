@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Bug, CheckCircle2, MoreHorizontal, Pencil, RotateCcw, Send, Sparkles, Trash2, XCircle } from 'lucide-react'
 import { useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useSession } from '@/auth/AuthProvider'
 import { ActivityFeed } from '@/components/activity/ActivityFeed'
@@ -23,15 +23,17 @@ import { DropdownMenu, MenuItem, MenuSeparator, Tabs } from '@/components/ui/men
 import { DefinitionList, Page, PageHeader } from '@/components/ui/page'
 import { useProjectMembers } from '@/hooks/useData'
 import { api, errorMessage } from '@/lib/api'
+import { requirementPath } from '@/lib/requirement-path'
 import type { Activity, Contact, Requirement, Resource } from '@/lib/types'
 import { formatDate, timeAgo } from '@/lib/utils'
 
 const DELIVERY_STATUSES = ['approved', 'in_development', 'testing', 'completed']
 
 export function RequirementPage() {
-  const { requirementId } = useParams()
+  const { requirementId, projectId } = useParams()
   const id = Number(requirementId)
   const session = useSession()
+  const { openTask } = useUi()
   const internal = !session.is_external
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -73,7 +75,7 @@ export function RequirementPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['requirements'] })
       toast.success('Requirement deleted')
-      navigate('/requirements')
+      navigate(requirement?.project ? `/projects/${requirement.project.id}/requirements` : '/requirements')
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
@@ -82,6 +84,9 @@ export function RequirementPage() {
   if (error || !requirement) return <ErrorState error={error} onRetry={() => void refetch()} />
 
   const r = requirement
+  if (r.project && projectId !== String(r.project.id)) {
+    return <Navigate to={requirementPath(r.id, r.project.id)} replace />
+  }
   const canEdit = Boolean(r.abilities.edit)
   const canToggle = canEdit && internal && DELIVERY_STATUSES.includes(r.status)
   const unmet = r.acceptance_criteria.filter((c) => !c.met)
@@ -89,7 +94,11 @@ export function RequirementPage() {
   return (
     <Page>
       <PageHeader
-        breadcrumbs={[{ label: 'Requirements', to: '/requirements' }, ...(r.project ? [{ label: r.project.name, to: `/projects/${r.project.id}/requirements` }] : []), { label: r.key }]}
+        breadcrumbs={[
+          { label: 'Requirements', to: r.project ? `/projects/${r.project.id}/requirements` : '/requirements' },
+          ...(r.project ? [{ label: r.project.name, to: `/projects/${r.project.id}` }] : []),
+          { label: r.key },
+        ]}
         title={
           <span className="flex flex-wrap items-center gap-2">
             <span className="mono-id text-slate-400">{r.key}</span>
@@ -165,20 +174,42 @@ export function RequirementPage() {
               <p className="px-4 py-6 text-center text-sm text-slate-400">No acceptance criteria yet. Add them before sending for approval.</p>
             ) : (
               <ol className="divide-y divide-slate-100 dark:divide-slate-800/70">
-                {r.acceptance_criteria.map((criterion, index) => (
-                  <li key={criterion.id} className="flex items-start gap-3 px-4 py-2.5">
-                    <Checkbox
-                      className="mt-0.5"
-                      checked={criterion.met}
-                      disabled={!canToggle || toggleCriterion.isPending}
-                      onCheckedChange={(met) => toggleCriterion.mutate({ criterion: criterion.id, met })}
-                      aria-label={`Mark criterion ${index + 1} as met`}
-                    />
-                    <span className={criterion.met ? 'text-sm text-slate-500 line-through' : 'text-sm text-slate-800 dark:text-slate-200'}>{criterion.text}</span>
-                  </li>
-                ))}
+                {r.acceptance_criteria.map((criterion, index) => {
+                  const linked = (r.linked_tasks ?? []).filter((link) => link.criterion_id === criterion.id)
+                  return (
+                    <li key={criterion.id} className="px-4 py-2.5">
+                      <div className="flex items-start gap-3">
+                        <Checkbox
+                          className="mt-0.5"
+                          checked={criterion.met}
+                          disabled={!canToggle || toggleCriterion.isPending}
+                          onCheckedChange={(met) => toggleCriterion.mutate({ criterion: criterion.id, met })}
+                          aria-label={`Mark criterion ${index + 1} as met`}
+                        />
+                        <span className={criterion.met ? 'text-sm text-slate-500 line-through' : 'text-sm text-slate-800 dark:text-slate-200'}>{criterion.text}</span>
+                      </div>
+                      {linked.length > 0 && (
+                        <ul className="mt-1.5 ml-7 space-y-1">
+                          {linked.map((link) => (
+                            <li key={link.id}>
+                              <button type="button" onClick={() => openTask(link.task.id)} className="text-left text-xs text-primary hover:underline">
+                                {link.task.key} {link.task.title}
+                                {link.task.parent ? ` · subtask of ${link.task.parent.key}` : ''}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </li>
+                  )
+                })}
               </ol>
             )}
+          </Card>
+
+          <Card>
+            <CardHeader title="Linked tasks" meta={r.linked_tasks?.length ? String(r.linked_tasks.length) : undefined} />
+            <ManualLinks requirement={r} />
           </Card>
 
           <Card>
@@ -320,6 +351,50 @@ function ApprovalPanel({ requirement: r, onAction, pending }: { requirement: Req
         </div>
       )}
     </div>
+  )
+}
+
+function ManualLinks({ requirement: r }: { requirement: Requirement }) {
+  const { openTask } = useUi()
+  const queryClient = useQueryClient()
+  const links = r.linked_tasks ?? []
+  const remove = useMutation({
+    mutationFn: (link: (typeof links)[number]) => api.delete(`/tasks/${link.task.id}/requirement-links/${link.id}`),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['requirement', r.id] })
+      void queryClient.invalidateQueries({ queryKey: ['requirements'] })
+      void queryClient.invalidateQueries({ queryKey: ['task'] })
+    },
+    onError: (error) => toast.error(errorMessage(error)),
+  })
+
+  if (links.length === 0) {
+    return <p className="px-4 py-6 text-center text-sm text-slate-400">No tasks are linked. Open a task or subtask to associate it with this requirement.</p>
+  }
+
+  return (
+    <ul className="divide-y divide-slate-100 dark:divide-slate-800/70">
+      {links.map((link) => (
+        <li key={link.id} className="flex items-center gap-3 px-4 py-2">
+          <button type="button" onClick={() => openTask(link.task.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left hover:underline">
+            <span className="mono-id w-28 shrink-0 text-xs text-slate-500">{link.task.key}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm">{link.task.title}</span>
+              <span className="block truncate text-xs text-slate-500">
+                {link.criterion ? link.criterion.text : 'Entire requirement'}
+                {link.task.parent ? ` · subtask of ${link.task.parent.key}` : ''}
+              </span>
+            </span>
+          </button>
+          <StatusBadge status={link.task.status} />
+          {r.abilities.link_tasks && (
+            <Button size="xs" variant="ghost" aria-label={`Remove link from ${link.task.key}`} onClick={() => remove.mutate(link)}>
+              Remove
+            </Button>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 

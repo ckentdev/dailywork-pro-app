@@ -13,6 +13,7 @@ import { Page, PageHeader, Table, Td, Th, Toolbar, Tr } from '@/components/ui/pa
 import { api } from '@/lib/api'
 import { REQUIREMENT_STATUSES } from '@/lib/constants'
 import type { Requirement, Resource } from '@/lib/types'
+import { requirementPath } from '@/lib/requirement-path'
 import { useProject } from '@/pages/projects/ProjectLayout'
 
 type View = 'active' | 'awaiting' | 'all'
@@ -121,11 +122,15 @@ function RequirementsList({ projectId }: { projectId?: number }) {
             </thead>
             <tbody>
               {requirements.map((r) => (
-                <Tr key={r.id} onClick={() => navigate(`/requirements/${r.id}`)}>
+                <Tr key={r.id} onClick={() => navigate(requirementPath(r.id, projectId ?? r.project?.id))}>
                   <Td className="mono-id text-xs whitespace-nowrap text-slate-500">{r.key}</Td>
                   <Td className="max-w-0">
                     <span className="block truncate">{r.title}</span>
-                    {r.module && <span className="text-xs text-slate-500">{r.module.name}</span>}
+                    {(r.module || r.linked_tasks_count) && (
+                      <span className="text-xs text-slate-500">
+                        {[r.module?.name, r.linked_tasks_count ? `${r.linked_tasks_count} linked` : null].filter(Boolean).join(' · ')}
+                      </span>
+                    )}
                   </Td>
                   {!projectId && <Td className="hidden max-w-44 truncate text-slate-600 lg:table-cell dark:text-slate-400">{r.project?.name}</Td>}
                   <Td>

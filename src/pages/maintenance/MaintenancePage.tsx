@@ -10,9 +10,11 @@ import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
 import { Field, Input, Select } from '@/components/ui/form'
+import { MoneyInput } from '@/components/ui/money-input'
 import { Page, PageHeader, Table, Td, Th, Tr } from '@/components/ui/page'
 import { useProjectOptions } from '@/hooks/useData'
 import { api, errorMessage } from '@/lib/api'
+import { parseMoney } from '@/lib/money'
 import type { MaintenancePlan, Resource } from '@/lib/types'
 import { formatDate, formatMoney, humanize } from '@/lib/utils'
 
@@ -80,7 +82,7 @@ export function PlanDialog({ projectId, onClose }: { projectId?: number; onClose
     mutationFn: () => api.post('/maintenance-plans', {
       project_id: Number(project),
       tier,
-      monthly_fee: Number(fee || 0),
+      monthly_fee: parseMoney(fee) ?? 0,
       sla_response_hours: hours ? Number(hours) : null,
       renewal_date: renewal || null,
     }),
@@ -112,7 +114,7 @@ export function PlanDialog({ projectId, onClose }: { projectId?: number; onClose
             <option value="custom">Custom</option>
           </Select>
         </Field>
-        <Field label="Monthly fee"><Input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} /></Field>
+        <Field label="Monthly fee"><MoneyInput value={fee} onChange={setFee} /></Field>
         <Field label="Response time (hours)" optional><Input inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} /></Field>
         <Field label="Renewal date" optional><Input type="date" value={renewal} onChange={(e) => setRenewal(e.target.value)} /></Field>
       </div>

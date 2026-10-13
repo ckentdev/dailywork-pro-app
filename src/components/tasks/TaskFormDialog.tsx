@@ -12,7 +12,8 @@ import { useUi, type NewTaskDefaults } from '@/components/layout/ui-context'
 import { useAiAgents, useProjectMembers, useProjectOptions } from '@/hooks/useData'
 import { api, applyFormErrors, errorMessage } from '@/lib/api'
 import { PRIORITIES, TASK_STATUSES } from '@/lib/constants'
-import type { Resource, Task } from '@/lib/types'
+import type { Actor, Resource, Task } from '@/lib/types'
+import { AssigneePicker, type AssigneeOption } from './AssigneePicker'
 
 const schema = z.object({
   project_id: z.string().min(1, 'Choose a project'),
@@ -20,7 +21,7 @@ const schema = z.object({
   description: z.string().max(20000),
   status: z.string(),
   priority: z.string(),
-  assignee: z.string(),
+  assignees: z.array(z.string()),
   due_date: z.string(),
   estimate_hours: z.string().refine((value) => value === '' || (!Number.isNaN(Number(value)) && Number(value) >= 0), 'Enter hours, e.g. 1.5'),
   module_id: z.string(),
@@ -38,7 +39,7 @@ function initialValues(defaults?: NewTaskDefaults): FormValues {
     description: '',
     status: defaults?.status ?? 'backlog',
     priority: 'medium',
-    assignee: defaults?.assignee ?? '',
+    assignees: defaults?.assignee ? [defaults.assignee] : [],
     due_date: '',
     estimate_hours: '',
     module_id: defaults?.module_id ? String(defaults.module_id) : '',
@@ -76,6 +77,27 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
 
   const creatable = projects.filter((p) => p.abilities['tasks.create'])
   const memberAgentIds = new Set(members.filter((m) => m.member?.type === 'ai_agent').map((m) => m.member!.id))
+  const me: Actor = { type: 'user', id: session.user.id, name: session.user.name, initials: session.user.initials, avatar_url: session.user.avatar_url }
+  const assigneeOptions: AssigneeOption[] = [
+    { actor: me, hint: 'You' },
+    ...(canAssign
+      ? members
+          .filter((m) => m.member && !(m.member.type === 'user' && m.member.id === session.user.id))
+          .map((m) => ({
+            actor: m.member!,
+            hint: m.member!.type === 'ai_agent' ? 'AI agent' : m.workload ? `${m.workload.week_hours}h / ${m.workload.capacity_hours}h this week` : undefined,
+          }))
+      : []),
+    ...(canAssign
+      ? agents
+          .filter((agent) => !memberAgentIds.has(agent.id))
+          .map((agent) => ({
+            actor: { type: 'ai_agent' as const, id: agent.id, name: agent.name, initials: agent.name.slice(0, 2).toUpperCase(), avatar_url: null },
+            hint: 'AI agent · add to the project first',
+            disabled: true,
+          }))
+      : []),
+  ]
 
   const mutation = useMutation({
     mutationFn: (values: FormValues) =>
@@ -86,7 +108,7 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
         description: values.description || null,
         status: values.status,
         priority: values.priority,
-        assignee: values.assignee || null,
+        assignees: values.assignees,
         due_date: values.due_date || null,
         estimate_minutes: values.estimate_hours ? Math.round(Number(values.estimate_hours) * 60) : null,
         module_id: values.module_id ? Number(values.module_id) : null,
@@ -148,29 +170,13 @@ export function TaskFormDialog({ open, onOpenChange, defaults }: { open: boolean
         <Field label="Description" optional className="sm:col-span-2">
           {(id) => <Textarea id={id} rows={4} {...register('description')} placeholder="Context, acceptance criteria, links…" />}
         </Field>
-        <Field label="Assignee" error={formState.errors.assignee?.message}>
+        <Field label="Assignees" optional error={formState.errors.assignees?.message}>
           {(id) => (
-            <Select id={id} {...register('assignee')}>
-              <option value="">Unassigned</option>
-              <option value={`user:${session.user.id}`}>Me ({session.user.name})</option>
-              {canAssign &&
-                members
-                  .filter((m) => m.member && !(m.member.type === 'user' && m.member.id === session.user.id))
-                  .map((m) => (
-                    <option key={m.id} value={`${m.member!.type}:${m.member!.id}`}>
-                      {m.member!.name}
-                      {m.member!.type === 'ai_agent' ? ' (AI agent)' : m.workload ? ` · ${m.workload.week_hours}h/${m.workload.capacity_hours}h this week` : ''}
-                    </option>
-                  ))}
-              {canAssign &&
-                agents
-                  .filter((agent) => !memberAgentIds.has(agent.id))
-                  .map((agent) => (
-                    <option key={`agent-${agent.id}`} value={`ai_agent:${agent.id}`} disabled>
-                      {agent.name} (AI agent, add to project first)
-                    </option>
-                  ))}
-            </Select>
+            <Controller
+              control={control}
+              name="assignees"
+              render={({ field }) => <AssigneePicker id={id} value={field.value} onChange={field.onChange} options={assigneeOptions} />}
+            />
           )}
         </Field>
         <Field label="Due date" optional>

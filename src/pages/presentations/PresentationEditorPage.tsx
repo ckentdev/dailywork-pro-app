@@ -4,6 +4,7 @@ import { CanvaButton } from '@/components/presentations/CanvaButton'
 import { CanvaPreview } from '@/components/presentations/CanvaPreview'
 import { ErrorState } from '@/components/ui/feedback'
 import { api } from '@/lib/api'
+import { usePageDocumentTitle } from '@/lib/page-meta'
 import type { PresentationRecord } from '@/lib/presentation/model'
 import type { Resource } from '@/lib/types'
 
@@ -13,6 +14,7 @@ export function PresentationEditorPage() {
     queryKey: ['presentation', presentationId],
     queryFn: () => api.get<Resource<PresentationRecord>>(`/presentations/${presentationId}`).then((response) => response.data),
   })
+  usePageDocumentTitle(presentation.data?.name ?? 'Canva')
 
   if (presentation.isLoading) return <p className="p-6 text-sm text-text-muted">Loading the Canva design...</p>
   if (presentation.isError || !presentation.data) return <ErrorState error={presentation.error} />

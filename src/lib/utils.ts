@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { formatMoneyValue } from '@/lib/money'
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
@@ -40,7 +41,13 @@ export function formatMoney(amount: string | number | null | undefined, currency
   if (amount === null || amount === undefined || amount === '') return '—'
   const value = Number(amount)
   if (Number.isNaN(value)) return '—'
-  return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
+  const custom = formatMoneyValue(value, currency)
+  if (custom !== null) return custom
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value)
+  } catch {
+    return value.toFixed(2)
+  }
 }
 
 export function formatMinutes(minutes: number | null | undefined): string {

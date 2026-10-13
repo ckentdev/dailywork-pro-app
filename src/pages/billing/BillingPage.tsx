@@ -11,10 +11,12 @@ import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { EmptyState, ErrorState, SkeletonRows } from '@/components/ui/feedback'
 import { Field, Input, Select, Textarea } from '@/components/ui/form'
+import { MoneyInput } from '@/components/ui/money-input'
 import { Segmented } from '@/components/ui/menu'
 import { Page, PageHeader, Table, Td, Th, Toolbar, Tr } from '@/components/ui/page'
 import { useProjectOptions } from '@/hooks/useData'
 import { api, errorMessage } from '@/lib/api'
+import { moneyDraft, moneyPlaceholder, parseMoney, sanitizeMoneyInput } from '@/lib/money'
 import type { Contract, DocumentTemplate, Expense, Invoice, InvoiceTemplate, Proposal, Resource } from '@/lib/types'
 import { formatDate, formatMoney, humanize } from '@/lib/utils'
 import { CURRENCIES, type DiscountKind } from '@/pages/billing/invoice-document'
@@ -249,8 +251,8 @@ function lineItems(lines: DraftLine[]) {
     const untouched = !description && !line.price.trim() && (line.quantity === '1' || !line.quantity.trim())
     if (untouched) continue
     const quantity = Number(line.quantity)
-    const unitPrice = line.price.trim() === '' ? 0 : Number(line.price)
-    if (!description || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(unitPrice) || unitPrice < 0) return null
+    const unitPrice = line.price.trim() === '' ? 0 : parseMoney(line.price)
+    if (!description || !Number.isFinite(quantity) || quantity < 0 || unitPrice === null || unitPrice < 0) return null
     items.push({ description, quantity, unit_price: unitPrice })
   }
   return items
@@ -322,7 +324,7 @@ function InvoiceDialog({ projectId, onClose }: { projectId?: number; onClose: ()
             setDiscountValue(String(Number(template.discount_value)))
             setDiscountLabel(template.discount_label || (template.discount_kind === 'amount' ? 'Less' : 'Discount'))
             setNotes(template.notes ?? '')
-            setLines(template.items.length > 0 ? template.items.map((item) => ({ id: crypto.randomUUID(), description: item.description, quantity: String(Number(item.quantity)), price: String(Number(item.unit_price)) })) : [blankLine()])
+            setLines(template.items.length > 0 ? template.items.map((item) => ({ id: crypto.randomUUID(), description: item.description, quantity: String(Number(item.quantity)), price: moneyDraft(Number(item.unit_price)) })) : [blankLine()])
           }}>
             <option value="">None</option>
             {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
@@ -356,7 +358,7 @@ function InvoiceDialog({ projectId, onClose }: { projectId?: number; onClose: ()
                 <div key={line.id} className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_5rem_7rem_2.25rem]">
                   <Input value={line.description} onChange={(e) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, description: e.target.value } : item))} placeholder="Description" aria-label="Description" autoFocus={focusId === line.id} />
                   <Input inputMode="decimal" value={line.quantity} onChange={(e) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, quantity: e.target.value } : item))} aria-label="Quantity" />
-                  <Input inputMode="decimal" value={line.price} onChange={(e) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, price: e.target.value } : item))} placeholder="0.00" aria-label="Price" />
+                  <Input inputMode="decimal" value={line.price} onChange={(e) => setLines((current) => current.map((item) => item.id === line.id ? { ...item, price: sanitizeMoneyInput(e.target.value) } : item))} placeholder={moneyPlaceholder()} aria-label="Price" />
                   <Button size="icon" onClick={() => setLines((current) => current.filter((item) => item.id !== line.id))} aria-label="Remove line">
                     <Trash2 />
                   </Button>
@@ -395,7 +397,7 @@ function ProposalDialog({ projectId, onClose }: { projectId?: number; onClose: (
       currency: currency || undefined,
       body: body || undefined,
       notes: notes || undefined,
-      items: description.trim() ? [{ description: description.trim(), quantity: 1, unit_price: Number(price || 0) }] : [],
+      items: description.trim() ? [{ description: description.trim(), quantity: 1, unit_price: parseMoney(price) ?? 0 }] : [],
     }),
     onSuccess: (created) => {
       void queryClient.invalidateQueries({ queryKey: ['proposals'] })
@@ -435,7 +437,7 @@ function ProposalDialog({ projectId, onClose }: { projectId?: number; onClose: (
         </Field>
         <ProjectPicker projectId={projectId} value={project} onChange={setProject} />
         <Field label="Line" optional><Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Design and build" /></Field>
-        <Field label="Price" optional><Input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} /></Field>
+        <Field label="Price" optional><MoneyInput value={price} onChange={setPrice} /></Field>
       </div>
     </Dialog>
   )
@@ -506,7 +508,7 @@ function ExpenseDialog({ projectId, onClose }: { projectId?: number; onClose: ()
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10))
   const [project, setProject] = useState(projectId ? String(projectId) : '')
   const save = useMutation({
-    mutationFn: () => api.post('/expenses', { category: category.trim(), amount: Number(amount), incurred_on: date, project_id: project ? Number(project) : null }),
+    mutationFn: () => api.post('/expenses', { category: category.trim(), amount: parseMoney(amount), incurred_on: date, project_id: project ? Number(project) : null }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['expenses'] })
       void queryClient.invalidateQueries({ queryKey: ['billing-summary'] })
@@ -516,10 +518,10 @@ function ExpenseDialog({ projectId, onClose }: { projectId?: number; onClose: ()
     onError: (e) => toast.error(errorMessage(e)),
   })
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()} title="Record expense" footer={<Button variant="primary" disabled={!category.trim() || !amount || save.isPending} onClick={() => save.mutate()}>Save</Button>}>
+    <Dialog open onOpenChange={(open) => !open && onClose()} title="Record expense" footer={<Button variant="primary" disabled={!category.trim() || (parseMoney(amount) ?? 0) <= 0 || save.isPending} onClick={() => save.mutate()}>Save</Button>}>
       <div className="space-y-3">
         <Field label="Category"><Input value={category} onChange={(e) => setCategory(e.target.value)} placeholder="Hosting" /></Field>
-        <Field label="Amount"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="Amount"><MoneyInput value={amount} onChange={setAmount} /></Field>
         <Field label="Date"><Input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <ProjectPicker projectId={projectId} value={project} onChange={setProject} />
       </div>

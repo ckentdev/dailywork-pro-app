@@ -1,5 +1,6 @@
 import { Bot } from 'lucide-react'
 import { AVAILABILITY } from '@/lib/constants'
+import { useResolvedImage } from '@/lib/image-src'
 import type { Actor, Availability } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -30,13 +31,14 @@ interface AvatarProps {
 }
 
 export function Avatar({ name, initials, src, isAgent = false, availability, size = 'sm', className }: AvatarProps) {
+  const photo = useResolvedImage(src)
   const letters = initials ?? name.split(' ').map((part) => part[0]).join('').slice(0, 2).toUpperCase()
   const dot = availability ? AVAILABILITY.find((a) => a.value === availability)?.dot : null
 
   return (
     <span className={cn('relative inline-flex shrink-0', className)} title={name}>
-      {src ? (
-        <img src={src} alt={name} className={cn('rounded-full object-cover', sizes[size])} />
+      {photo.src ? (
+        <img src={photo.src} alt={name} className={cn('rounded-full object-cover', sizes[size])} onError={photo.onError} />
       ) : isAgent ? (
         <span className={cn('inline-flex items-center justify-center rounded bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900', sizes[size])}>
           <Bot className="size-[60%]" aria-hidden />

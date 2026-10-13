@@ -56,6 +56,7 @@ import {
   Timer,
   User,
   Users,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
@@ -63,6 +64,7 @@ import { Link, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { useAuth, useSession } from '@/auth/AuthProvider'
 import { Avatar } from '@/components/ui/avatar'
+import { OrganizationLogo } from '@/components/ui/organization-logo'
 import { CanvaLogo, DrawioLogo, FigmaLogo, WhiteboardLogo } from '@/components/brand/logos'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -70,8 +72,9 @@ import { Dialog } from '@/components/ui/dialog'
 import { Checkbox, Field, Input } from '@/components/ui/form'
 import { DropdownMenu, MenuItem, MenuLabel, MenuSeparator, Tooltip } from '@/components/ui/menu'
 import { Pagination } from '@/components/ui/page'
-import { visibleNavigation } from '@/config/navigation'
+import { navigation, visibleNavigation } from '@/config/navigation'
 import { api, errorMessage } from '@/lib/api'
+import { useResolvedImage } from '@/lib/image-src'
 import { getTheme, setTheme } from '@/lib/theme'
 import type { Activity as ActivityRecord, Dashboard, OrganizationSummary, Paginated, Project, ProjectDetail, Resource, Task } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -234,6 +237,8 @@ const GROUP_DEFS: { id: string; label: string; icon: LucideIcon; cluster: string
       { path: '/billing?tab=proposals', label: 'Proposals', icon: FileText, section: 'Billing', gate: '/billing' },
       { path: '/billing?tab=contracts', label: 'Contracts', icon: FileText, section: 'Billing', gate: '/billing' },
       { path: '/billing?tab=expenses', label: 'Expenses', icon: Receipt, section: 'Billing', gate: '/billing', internalOnly: true },
+      { path: '/billing/income', label: 'Income', icon: Wallet, section: 'Billing', gate: '/billing/income', internalOnly: true },
+      { path: '/billing/settings', label: 'Business settings', icon: Settings, section: 'Billing', gate: '/billing/settings', internalOnly: true },
       { path: '/billing/templates', label: 'Invoice templates', icon: ScrollText, section: 'Templates', gate: '/billing', internalOnly: true },
       { path: '/billing/templates/proposals', label: 'Proposal templates', icon: ScrollText, section: 'Templates', gate: '/billing', internalOnly: true },
       { path: '/billing/templates/contracts', label: 'Contract templates', icon: ScrollText, section: 'Templates', gate: '/billing', internalOnly: true },
@@ -314,6 +319,90 @@ function matchGroup(pathname: string, groups: NavGroup[]): string | null {
     }
   }
   return best?.id ?? null
+}
+
+const PROJECT_SECTIONS: Record<string, string> = {
+  '': 'Overview',
+  tasks: 'Tasks',
+  board: 'Board',
+  requirements: 'Requirements',
+  timeline: 'Timeline',
+  repository: 'Repository',
+  modules: 'Modules',
+  releases: 'Releases',
+  deployments: 'Deployments',
+  issues: 'Issues',
+  qa: 'QA & Testing',
+  files: 'Files',
+  docs: 'Docs',
+  members: 'Members',
+  calendar: 'Calendar',
+  activity: 'Activity',
+  time: 'Time',
+  billing: 'Billing',
+  tickets: 'Tickets',
+}
+
+const QUOTE_SECTIONS: Record<string, string> = {
+  '': 'Quotation',
+  calculator: 'Calculator',
+  assistant: 'AI Assistant',
+  lifecycle: 'Lifecycle',
+  wiki: 'Wiki',
+  saved: 'Saved calculations',
+  settings: 'Quotation settings',
+}
+
+/** The name of the current screen, including filtered views such as Overdue or Proposals. */
+export function pageTitleForLocation(pathname: string, search: string): { label: string; querySpecific: boolean } {
+  const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
+  const quote = pathname.match(/^\/billing\/quote(?:\/([^/]+))?/)
+  if (quote) {
+    const section = quote[1] ?? ''
+    if (section in QUOTE_SECTIONS) return { label: QUOTE_SECTIONS[section], querySpecific: false }
+  }
+
+  const project = pathname.match(/^\/projects\/\d+(?:\/([^/]+))?/)
+  if (project) {
+    const section = project[1] ?? ''
+    if (section === 'diagrams') {
+      return { label: pathname.includes('/whiteboard') ? 'Discuss with Whiteboard' : 'Create with Draw.io', querySpecific: false }
+    }
+    if (section === 'presentations') {
+      return { label: pathname.includes('/figma') ? 'Explore with Figma' : 'Explore with Canva', querySpecific: false }
+    }
+    return { label: PROJECT_SECTIONS[section] ?? 'Project', querySpecific: false }
+  }
+
+  const byPath = new Map(navigation.flatMap((section) => section.items).map((item) => [item.to, item.label]))
+  let best: { label: string; score: number; querySpecific: boolean } | null = null
+  for (const group of GROUP_DEFS) {
+    for (const entry of group.to) {
+      const [path, query = ''] = entry.path.split('?')
+      const gate = entry.gate ?? path
+      const label = entry.label ?? byPath.get(gate) ?? byPath.get(path)
+      if (!label) continue
+      const pathHit = path === '/' ? pathname === '/' : pathname === path || (!entry.end && pathname.startsWith(`${path}/`))
+      if (!pathHit) continue
+      const required = new URLSearchParams(query)
+      let matchedParams = 0
+      let missing = false
+      required.forEach((value, key) => {
+        if (params.get(key) !== value) missing = true
+        else matchedParams += 1
+      })
+      if (missing) continue
+      const score = path.length * 10 + matchedParams * 100 + (pathname === path ? 5 : 0)
+      if (!best || score > best.score) best = { label, score, querySpecific: matchedParams > 0 }
+    }
+  }
+
+  if (pathname.startsWith('/presentations/canva/callback')) return { label: 'Connecting Canva', querySpecific: false }
+  if (pathname.startsWith('/presentations/figma/callback')) return { label: 'Connecting Figma', querySpecific: false }
+  if (pathname.startsWith('/github/setup')) return { label: 'GitHub', querySpecific: false }
+  if (pathname.startsWith('/people/')) return { label: 'Person', querySpecific: false }
+  if (best) return { label: best.label, querySpecific: best.querySpecific }
+  return { label: 'Page not found', querySpecific: false }
 }
 
 const SUBMENU_KEY = 'dailywork.sidebar.submenu'
@@ -1027,11 +1116,7 @@ function OrganizationSwitcher() {
         scroll={false}
         trigger={
           <button type="button" aria-label="Switch organization" title={[current?.name ?? 'Dailywork', session.membership?.role.name, current?.domain].filter(Boolean).join(' | ')} className="flex h-13 w-full min-w-0 items-center gap-2.5 overflow-hidden px-3 text-left hover:bg-surface-hover">
-            {current?.logo_url ? (
-              <img src={current.logo_url} alt="" className="size-8 shrink-0 rounded-md object-cover" />
-            ) : (
-              <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-subtle text-xs font-bold text-primary">{current?.name.charAt(0) ?? 'D'}</span>
-            )}
+            <OrganizationLogo name={current?.name ?? 'Dailywork'} src={current?.logo_url} className="size-8 text-xs" />
             <span className="min-w-0 flex-1 overflow-hidden">
               <span className="block truncate text-sm leading-tight font-semibold">{current?.name ?? 'Dailywork'}</span>
               <span className="block truncate text-xs text-text-muted">
@@ -1139,15 +1224,7 @@ function OrganizationSwitcher() {
 }
 
 function OrganizationMark({ organization }: { organization: OrganizationSummary }) {
-  if (organization.logo_url) {
-    return <img src={organization.logo_url} alt="" className="size-8 shrink-0 rounded-md object-cover" />
-  }
-
-  return (
-    <span className="grid size-8 shrink-0 place-items-center rounded-md bg-primary-subtle text-xs font-bold text-primary">
-      {organization.name.charAt(0) || 'D'}
-    </span>
-  )
+  return <OrganizationLogo name={organization.name} src={organization.logo_url} className="size-8 text-xs" />
 }
 
 function OrganizationChoice({ organization, current, onSelect }: { organization: OrganizationSummary; current: boolean; onSelect: () => void }) {
@@ -1168,9 +1245,8 @@ function UserMenu({ variant }: { variant: 'mark' | 'row' }) {
   const { logout } = useAuth()
   const navigate = useNavigate()
   const [theme, setThemeState] = useState(getTheme())
-  const [failedPhoto, setFailedPhoto] = useState<string | null>(null)
   const user = session.user
-  const photo = user.avatar_url && failedPhoto !== user.avatar_url ? user.avatar_url : null
+  const photo = useResolvedImage(user.avatar_url)
 
   const changeTheme = (next: 'light' | 'dark' | 'system') => {
     setTheme(next)
@@ -1185,8 +1261,8 @@ function UserMenu({ variant }: { variant: 'mark' | 'row' }) {
       trigger={
         variant === 'mark' ? (
           <button type="button" aria-label={`${user.name}, account menu`} className="relative grid size-[30px] place-items-center rounded-full bg-[#26383C] text-[11px] font-semibold text-white">
-            {photo ? (
-              <img src={photo} alt="" className="size-[30px] rounded-full object-cover" onError={() => setFailedPhoto(photo)} />
+            {photo.src ? (
+              <img src={photo.src} alt="" className="size-[30px] rounded-full object-cover" onError={photo.onError} />
             ) : (
               user.initials
             )}

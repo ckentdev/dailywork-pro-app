@@ -98,6 +98,38 @@ export interface Session {
   } | null
   permissions: string[]
   is_external: boolean
+  business?: BusinessPreferences | null
+}
+
+export interface BusinessPreferences {
+  currency: string
+  currency_symbol: string
+  symbol_position: 'before' | 'after'
+  decimal_separator: '.' | ','
+  thousands_separator: string
+  decimal_places: number
+  financial_year_start_month: number
+  financial_year_start: string
+  financial_year_end: string
+  tax_name: string
+  tax_percent: number
+  prices_include_tax: boolean
+  tax_number?: string | null
+}
+
+export type StickyNoteColor = 'yellow' | 'green' | 'blue' | 'pink' | 'purple' | 'gray'
+
+export interface StickyNote {
+  id: number
+  title: string | null
+  body: string | null
+  color: StickyNoteColor
+  /** Stuck to the screen as a floating card on every page. */
+  is_pinned: boolean
+  pos_x: number | null
+  pos_y: number | null
+  created_at: string
+  updated_at: string
 }
 
 export interface TaskSummary {
@@ -106,6 +138,7 @@ export interface TaskSummary {
   title: string
   status: TaskStatus
   assignee: Actor | null
+  assignees?: Actor[] | null
 }
 
 export interface Tag {
@@ -134,7 +167,9 @@ export interface Task {
   module?: { id: number; name: string } | null
   feature?: { id: number; name: string } | null
   parent?: TaskSummary | null
+  /** Primary assignee: the first entry of `assignees`. */
   assignee?: Actor | null
+  assignees?: Actor[]
   reporter?: Actor | null
   start_date: string | null
   due_date: string | null
@@ -157,7 +192,15 @@ export interface Task {
   dependencies?: TaskSummary[]
   dependents?: TaskSummary[]
   checklist?: ChecklistItem[]
-  abilities: Partial<Record<'edit' | 'assign' | 'delete' | 'create', boolean>>
+  requirement_links?: TaskRequirementLink[]
+  abilities: Partial<Record<'edit' | 'assign' | 'delete' | 'create' | 'link_requirements', boolean>>
+}
+
+export interface TaskRequirementLink {
+  id: number
+  criterion_id: string | null
+  requirement: { id: number; key: string; title: string; module: { id: number; name: string } | null }
+  criterion: { id: string; text: string } | null
 }
 
 export interface HealthIndicator {
@@ -513,10 +556,19 @@ export interface Requirement {
   tasks_count?: number
   tasks_done_count?: number
   open_issues_count?: number
+  linked_tasks_count?: number
   tasks?: (TaskSummary & { status_label: string })[]
+  linked_tasks?: RequirementTaskLink[]
   created_at: string
   updated_at: string
-  abilities: Partial<Record<'edit' | 'approve' | 'create_tasks' | 'delete', boolean>>
+  abilities: Partial<Record<'edit' | 'approve' | 'create_tasks' | 'delete' | 'link_tasks', boolean>>
+}
+
+export interface RequirementTaskLink {
+  id: number
+  criterion_id: string | null
+  criterion: { id: string; text: string } | null
+  task: TaskSummary & { status_label: string; parent: { id: number; key: string; title: string } | null }
 }
 
 export interface Issue {
@@ -804,6 +856,31 @@ export interface Expense {
   incurred_on: string | null
   notes: string | null
   project?: { id: number; name: string } | null
+}
+
+export interface LedgerEntry {
+  id: number
+  type: 'income' | 'expense'
+  category: string
+  amount: number
+  currency: string
+  occurred_on: string | null
+  description: string
+  notes: string | null
+  project: { id: number; name: string } | null
+}
+
+export interface LedgerSummary {
+  currency: string
+  income: number
+  expenses: number
+  net: number
+  by_category: { type: 'income' | 'expense'; category: string; total: number }[]
+  financial_year_start?: string
+  financial_year_end?: string
+  tax_name?: string
+  tax_percent?: number
+  prices_include_tax?: boolean
 }
 
 export interface BillingSummary {
@@ -1121,6 +1198,7 @@ export interface OrgReport {
   delivery: { open_requirements: number; open_tasks: number; open_bugs: number; failed_tests: number }
   billing: { currency: string; contract_value: number; invoiced: number; paid: number; outstanding: number; expenses: number; profit: number } | null
   maintenance: { renewals_due: number; tickets_past_sla: number }
+  ledger?: LedgerSummary | null
   assistant?: { requests: number; input_tokens: number; output_tokens: number; estimated_cost: number }
   files?: { count: number; bytes: number }
 }

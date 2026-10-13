@@ -1,6 +1,8 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryFunctionContext } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react'
-import { api, ApiError, ensureCsrfCookie, getOrganizationId, setOrganizationId } from '@/lib/api'
+import { toast } from 'sonner'
+import { api, ApiError, ensureCsrfCookie, errorMessage, getOrganizationId, logoutRequest, setOrganizationId } from '@/lib/api'
+import { setMoneyFormat } from '@/lib/money'
 import type { Session } from '@/lib/types'
 
 interface AuthValue {
@@ -19,9 +21,9 @@ const AuthContext = createContext<AuthValue | null>(null)
 
 export const SESSION_KEY = ['session'] as const
 
-async function fetchSession(): Promise<Session | null> {
+async function fetchSession({ signal }: QueryFunctionContext): Promise<Session | null> {
   try {
-    return await api.get<Session>('/me')
+    return await api.get<Session>('/me', undefined, signal)
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) return null
     throw error
@@ -37,6 +39,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     retry: false,
   })
   const session = data ?? null
+  if (session?.business) setMoneyFormat(session.business)
+  else if (!isLoading) setMoneyFormat(null)
 
   useEffect(() => {
     const current = session?.current_organization?.id
@@ -79,14 +83,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async (next = '/login') => {
     const destination = next.startsWith('/') && !next.startsWith('//') ? next : '/login'
-    sessionStorage.removeItem('dw-signed-in')
-    await queryClient.cancelQueries()
-    queryClient.setQueryData(SESSION_KEY, null)
     try {
-      await api.post('/auth/logout')
-    } catch {
-      // 401 or 419 means the server session is already gone. Still leave the workspace.
+      await logoutRequest()
+    } catch (error) {
+      toast.error(errorMessage(error))
+      return
     }
+    sessionStorage.removeItem('dw-signed-in')
+    queryClient.clear()
     window.location.replace(destination)
   }, [queryClient])
 

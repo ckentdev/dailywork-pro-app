@@ -1533,7 +1533,7 @@ export function QuotationPage() {
                   )
                 })}
               </div>
-              <Table>
+              <Table sortable={false}>
                 <thead>
                   <tr>
                     <Th />

@@ -1,14 +1,17 @@
 import { CheckSquare, ChevronDown, ChevronRight, GitBranch, MessageSquare } from 'lucide-react'
 import { Fragment, type ReactNode, useState } from 'react'
 import { useUi } from '@/components/layout/ui-context'
-import { ActorAvatar, ActorName } from '@/components/ui/avatar'
+import { AvatarStack } from '@/components/ui/avatar'
 import { PriorityIcon, StatusBadge, StatusDot } from '@/components/ui/badge'
 import { EmptyState } from '@/components/ui/feedback'
 import { Table, Td, Th, Tr } from '@/components/ui/page'
 import { Tooltip } from '@/components/ui/menu'
 import type { Task } from '@/lib/types'
 import { cn, dueLabel, formatMinutes } from '@/lib/utils'
+import { AssigneeSummary, taskAssignees } from './AssigneePicker'
 import { TaskStatusMenu } from './TaskStatusMenu'
+
+const PRIORITY_RANK: Record<string, number> = { urgent: 0, high: 1, medium: 2, low: 3 }
 
 function DueText({ task }: { task: Task }) {
   if (!task.due_date) return <span className="text-slate-400">—</span>
@@ -48,7 +51,7 @@ export function TaskRow({ task, showProject = true, trailing }: { task: Task; sh
         <span className="w-20 text-right text-xs">
           <DueText task={task} />
         </span>
-        {task.assignee ? <ActorAvatar actor={task.assignee} size="xs" /> : <span className="size-5" />}
+        {taskAssignees(task).length ? <AvatarStack actors={taskAssignees(task)} size="xs" max={3} /> : <span className="size-5" />}
         {trailing}
       </button>
     </li>
@@ -78,7 +81,7 @@ function TaskTableRow({ task, showProject, nested, child, expanded, onToggle }: 
   const placement = placementLabel(task)
 
   return (
-    <Tr onClick={() => openTask(task.id)} className={child ? 'bg-canvas' : undefined}>
+    <Tr onClick={() => openTask(task.id)} className={child ? 'bg-canvas' : undefined} data-sort-child={child || undefined}>
       <Td className="mono-id text-xs whitespace-nowrap text-slate-500">
         <span className={cn('inline-flex items-center gap-1', child && 'pl-6')}>
           {nested && !child && (
@@ -116,7 +119,7 @@ function TaskTableRow({ task, showProject, nested, child, expanded, onToggle }: 
       <Td onClick={(event) => event.stopPropagation()}>
         {task.abilities?.edit ? <TaskStatusMenu task={task} /> : <StatusBadge status={task.status} />}
       </Td>
-      <Td className="hidden md:table-cell">
+      <Td className="hidden md:table-cell" data-sort-value={PRIORITY_RANK[task.priority] ?? 9}>
         <Tooltip content={`${task.priority} priority`}>
           <span className="inline-flex">
             <PriorityIcon priority={task.priority} />
@@ -124,9 +127,9 @@ function TaskTableRow({ task, showProject, nested, child, expanded, onToggle }: 
         </Tooltip>
       </Td>
       <Td className="hidden max-w-40 md:table-cell">
-        <ActorName actor={task.assignee} />
+        <AssigneeSummary actors={taskAssignees(task)} />
       </Td>
-      <Td className="text-xs">
+      <Td className="text-xs" data-sort-value={task.due_date ?? ''}>
         <DueText task={task} />
       </Td>
       <Td className="hidden text-right text-xs whitespace-nowrap text-slate-500 tabular-nums xl:table-cell">
@@ -151,7 +154,7 @@ export function TaskTable({ tasks, showProject = true, emptyTitle = 'No tasks', 
           <Th>Title</Th>
           {showProject && <Th className="hidden lg:table-cell">Project</Th>}
           <Th className="w-36">Status</Th>
-          <Th className="hidden w-8 md:table-cell" aria-label="Priority" />
+          <Th className="hidden w-8 md:table-cell" aria-label="Priority" sortable />
           <Th className="hidden w-40 md:table-cell">Assignee</Th>
           <Th className="w-24">Due</Th>
           <Th className="hidden w-28 text-right xl:table-cell">Est / Actual</Th>

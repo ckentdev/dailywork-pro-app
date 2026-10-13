@@ -6,7 +6,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card'
 import { ErrorState, PageLoader } from '@/components/ui/feedback'
 import { Page, PageHeader } from '@/components/ui/page'
 import { api } from '@/lib/api'
-import type { Contract, Expense, Invoice, MaintenancePlan, Proposal, Resource } from '@/lib/types'
+import type { Contract, Expense, Invoice, LedgerSummary, MaintenancePlan, Proposal, Resource } from '@/lib/types'
 import { formatDate, formatMoney, humanize } from '@/lib/utils'
 
 interface QuoteRow {
@@ -52,6 +52,11 @@ export function BusinessOverviewPage() {
     enabled: can('maintenance.view'),
     queryFn: () => api.get<Resource<MaintenancePlan[]>>('/maintenance-plans').then((response) => response.data),
   })
+  const ledger = useQuery({
+    queryKey: ['ledger', 'overview'],
+    enabled: internal && can('billing.view'),
+    queryFn: () => api.get<{ summary: LedgerSummary }>('/ledger').then((response) => response.summary),
+  })
   const quotations = useQuery({
     queryKey: ['quotations'],
     enabled: internal,
@@ -71,6 +76,7 @@ export function BusinessOverviewPage() {
     { label: 'Draft proposals', value: draftProposals.length, to: '/billing?tab=proposals' },
     { label: 'Active contracts', value: activeContracts.length, to: '/billing?tab=contracts' },
     ...(internal ? [{ label: 'Expenses', value: expenses.data?.length ?? 0, to: '/billing?tab=expenses' }] : []),
+    ...(ledger.data ? [{ label: 'Net income', value: formatMoney(ledger.data.net, ledger.data.currency), to: '/billing/income' }] : []),
     ...(can('maintenance.view') ? [{ label: 'Maintenance plans', value: plans.data?.length ?? 0, to: '/maintenance' }] : []),
     ...(internal ? [{ label: 'Quotations', value: quotations.data?.length ?? 0, to: '/billing/quote' }] : []),
   ]

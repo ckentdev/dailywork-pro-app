@@ -11,6 +11,7 @@ import { Checkbox, Field, Input, Select, TagInput } from '@/components/ui/form'
 import { api, ApiError, errorMessage } from '@/lib/api'
 import { WEEKDAYS } from '@/lib/constants'
 import type { Profile, Project, Resource, Session, WorkingDay } from '@/lib/types'
+import { usePageDocumentTitle } from '@/lib/page-meta'
 import { cn } from '@/lib/utils'
 
 type StepKey = 'welcome' | 'profile' | 'photo' | 'skills' | 'hours' | 'notifications' | 'security' | 'workspace'
@@ -56,6 +57,7 @@ export function OnboardingPage() {
   const fileRef = useRef<HTMLInputElement>(null)
 
   const step = steps[index]
+  usePageDocumentTitle(step?.label ?? 'Welcome')
 
   const updateSession = (next: Profile) => queryClient.setQueryData<Session | null>(SESSION_KEY, (current) => (current ? { ...current, user: next } : current))
 

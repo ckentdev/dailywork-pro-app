@@ -11,6 +11,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/form'
 import { Page, PageHeader, Pagination, useClientPage } from '@/components/ui/page'
 import { api, errorMessage } from '@/lib/api'
+import { usePageDocumentTitle } from '@/lib/page-meta'
 
 interface FolderCard {
   id: number
@@ -199,7 +200,13 @@ function WhiteboardLibrary() {
               <article key={`board-${entry.item.id}`} className={view === 'list' ? 'flex items-center gap-2 border-b border-border px-2 py-1.5 last:border-b-0 hover:bg-surface-hover' : 'overflow-hidden rounded-lg border border-border bg-surface shadow-sm transition-shadow hover:shadow-md'}>
                 <button type="button" onClick={() => navigate(`${base}/${entry.item.id}`)} className={view === 'list' ? 'flex min-w-0 flex-1 cursor-pointer items-center gap-3 py-1 text-left' : 'block w-full cursor-pointer text-left'}>
                   {entry.item.thumbnail ? (
-                    <img src={entry.item.thumbnail} alt="" className={view === 'list' ? 'h-10 w-16 shrink-0 rounded-md bg-surface object-contain' : 'aspect-video w-full bg-surface object-contain'} />
+                    view === 'list' ? (
+                      <img src={entry.item.thumbnail} alt="" className="h-10 w-16 shrink-0 rounded-md bg-surface object-contain" />
+                    ) : (
+                      <span className="block aspect-video w-full overflow-hidden bg-surface">
+                        <img src={entry.item.thumbnail} alt="" className="size-full object-contain" />
+                      </span>
+                    )
                   ) : (
                     <span className={view === 'list' ? 'flex h-10 w-16 shrink-0 items-center justify-center rounded-md bg-surface-hover text-text-muted' : 'flex aspect-video items-center justify-center bg-surface-hover text-text-muted'}>
                       <PenLine className={view === 'list' ? 'size-4' : 'size-8'} aria-hidden />
@@ -254,6 +261,7 @@ function WhiteboardEditor() {
     queryFn: () => api.get<{ data: BoardCard }>(`/diagrams/${diagramId}`).then((result) => result.data),
     enabled: Boolean(diagramId),
   })
+  usePageDocumentTitle(board.data?.name ?? 'Discuss with Whiteboard')
   const xmlRef = useRef('')
   const timer = useRef<number | undefined>(undefined)
 
@@ -277,7 +285,7 @@ function WhiteboardEditor() {
   }
 
   return (
-    <div className="h-full min-h-0">
+    <div className="relative h-full min-h-0 flex-1">
       {board.isSuccess ? (
         <DrawioFrame
           sketch

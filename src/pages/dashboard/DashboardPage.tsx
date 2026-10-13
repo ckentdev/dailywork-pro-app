@@ -50,6 +50,7 @@ export function DashboardPage() {
   return (
     <Page className="py-3 md:py-4">
       <PageHeader
+        documentTitle="Overview"
         title={data ? `${greeting()}, ${data.greeting_name}` : greeting()}
         meta={today}
         actions={

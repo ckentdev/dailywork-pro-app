@@ -61,5 +61,5 @@ export function DrawioFrame({
     return () => window.removeEventListener('message', onMessage)
   }, [onPreview, onSave, title])
 
-  return <iframe ref={frame} title={title} src={src} className="h-full w-full border-0 bg-surface" />
+  return <iframe ref={frame} title={title} src={src} className="absolute inset-0 size-full border-0 bg-surface" />
 }

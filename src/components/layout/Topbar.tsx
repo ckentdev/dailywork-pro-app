@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Link, useLocation, useMatches, useNavigate } from 'react-router-dom'
 import { useAuth, useSession } from '@/auth/AuthProvider'
 import { useAssistant } from '@/components/assistant/assistant'
+import { NotesButton } from '@/components/notes/StickyNotes'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, MenuItem } from '@/components/ui/menu'
 import { api } from '@/lib/api'
@@ -153,6 +154,8 @@ export function Topbar({ onMenu, onHide }: { onMenu: () => void; onHide: () => v
       </Button>
 
       <BookmarkButton label={crumbs[crumbs.length - 1]?.label ?? 'This page'} />
+
+      <NotesButton />
 
       <Button aria-label={themeLabel} title={themeLabel} onClick={toggleTheme}>
         {dark ? <Sun /> : <Moon />}
